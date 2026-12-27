@@ -41,6 +41,7 @@
 #include "SpellScript.h"
 #include "TaskScheduler.h"
 #include <cmath>
+#include <set>
 
 enum CaveOfMeditation
 {
@@ -2348,6 +2349,23 @@ public:
 
 struct npc_tushui_companion : public ScriptedAI
 {
+    enum Stormwind
+    {
+        ZONE_STORMWIND        = 1519,
+        NPC_CITY_GUARD        = 68,
+        NPC_GENERAL_CLAY      = 65153,
+        NPC_MARTY             = 61895,
+        NPC_JOSIE             = 61896,
+        NPC_MONI              = 61836,
+        NPC_ALYN              = 61834,
+        NPC_GAVIN             = 61838,
+        NPC_LERIA             = 61837,
+        NPC_BRUNN             = 61841,
+        NPC_LUCAS             = 61839,
+        NPC_NAANAE            = 61840,
+        GO_HEROS_CALL_BOARD   = 206111
+    };
+
     explicit npc_tushui_companion(Creature* creature) : ScriptedAI(creature) { }
 
     void IsSummonedBy(Unit* summoner) override
@@ -2358,6 +2376,9 @@ struct npc_tushui_companion : public ScriptedAI
         _owner = summoner->GetGUID();
         me->SetReactState(REACT_PASSIVE);
         me->GetMotionMaster()->MoveFollow(summoner, 2.0f, me->GetEntry() == NPC_AYSA_STORMWIND ? 2.4f : 3.9f);
+        if (me->GetEntry() == NPC_AYSA_STORMWIND && !summoner->ToPlayer()->GetSession()->PlayerLoading())
+            SayAfter(1, me, 61421);
+
         _scheduler.Schedule(Seconds(1), [this](TaskContext context)
         {
             Player* player = ObjectAccessor::GetPlayer(*me, _owner);
@@ -2367,7 +2388,7 @@ struct npc_tushui_companion : public ScriptedAI
                 return;
             }
 
-            if (me->GetEntry() == NPC_AYSA_STORMWIND)
+            if (me->GetEntry() == NPC_AYSA_STORMWIND && player->GetZoneId() == ZONE_STORMWIND)
                 CheckDialogue(player);
             context.Repeat();
         });
@@ -2376,20 +2397,116 @@ struct npc_tushui_companion : public ScriptedAI
     void UpdateAI(uint32 diff) override { _scheduler.Update(diff); }
 
 private:
-    void CheckDialogue(Player* player)
+    // The city residents are shared with the rest of Stormwind. Localize
+    // the scene for this player without making every nearby player hear it.
+    void SayAfter(uint32 delay, Creature* speaker, uint32 text, ChatMsg type = CHAT_MSG_MONSTER_SAY)
     {
-        if (_greeted)
+        if (!speaker || !_lines.insert(text).second)
             return;
 
-        _greeted = true;
-        Trinity::BroadcastTextBuilder builder(me, CHAT_MSG_MONSTER_SAY, 61421, me->getGender(), player);
-        Trinity::LocalizedPacketDo<Trinity::BroadcastTextBuilder> send(builder);
-        send(player);
+        _scheduler.Schedule(Seconds(delay), [this, guid = speaker->GetGUID(), text, type](TaskContext)
+        {
+            Player* player = ObjectAccessor::GetPlayer(*me, _owner);
+            Creature* actor = ObjectAccessor::GetCreature(*me, guid);
+            if (!actor || !player || !player->CanSeeOrDetect(actor) || !player->IsWithinDistInMap(actor, player->GetVisibilityRange()))
+                return;
+
+            Trinity::BroadcastTextBuilder builder(actor, type, text, actor->getGender(), player);
+            Trinity::LocalizedPacketDo<Trinity::BroadcastTextBuilder> send(builder);
+            send(player);
+        });
+    }
+
+    // TDB 735 has the templates for these speakers but no capital spawns.
+    static Creature* SummonSpeaker(Player* player, uint32 entry, Position const& position)
+    {
+        Creature* actor = player->SummonCreature(entry, position, TEMPSUMMON_TIMED_DESPAWN, 30000, true);
+        if (actor)
+        {
+            actor->SetReactState(REACT_PASSIVE);
+            actor->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            actor->SetUInt32Value(UNIT_NPC_FLAGS, 0);
+            actor->SetFacingToObject(player);
+        }
+        return actor;
+    }
+
+    static Creature* FindJojo(Player* player)
+    {
+        std::list<Creature*> companions;
+        player->GetCreatureListWithEntryInGrid(companions, NPC_JOJO_STORMWIND, 60.0f);
+        for (Creature* companion : companions)
+            if (companion->IsSummon() && companion->ToTempSummon()->GetSummonerGUID() == player->GetGUID())
+                return companion;
+        return nullptr;
+    }
+
+    void CheckDialogue(Player* player)
+    {
+        if (!_lines.count(61418))
+            SayAfter(0, player->FindNearestCreature(NPC_CITY_GUARD, 14.0f), 61418);
+
+        if (!_lines.count(61397) && player->IsWithinDist2d(-8973.0f, 512.0f, 25.0f))
+        {
+            Creature* general = SummonSpeaker(player, NPC_GENERAL_CLAY, { -8973.0f, 512.0f, 96.48f, 0.0f });
+            SayAfter(1, general, 61397);
+            SayAfter(4, me, 61417);
+            SayAfter(7, general, 61398);
+            SayAfter(9, general, 61399, CHAT_MSG_MONSTER_EMOTE);
+            SayAfter(11, general, 61400);
+        }
+
+        if (!_lines.count(61401) && player->IsWithinDist2d(-8898.0f, 560.0f, 18.0f))
+        {
+            Creature* marty = SummonSpeaker(player, NPC_MARTY, { -8898.0f, 560.0f, 93.9f, 0.0f });
+            Creature* josie = SummonSpeaker(player, NPC_JOSIE, { -8897.0f, 558.5f, 93.98f, 0.0f });
+            SayAfter(1, marty, 61401);
+            SayAfter(3, josie, 61402);
+            SayAfter(5, josie, 61403);
+        }
+
+        if (!_lines.count(61422) && player->FindNearestGameObject(GO_HEROS_CALL_BOARD, 15.0f))
+        {
+            SayAfter(0, me, 61422, CHAT_MSG_MONSTER_YELL);
+            SayAfter(3, me, 61423);
+        }
+
+        if (!_lines.count(61404))
+            if (Creature* moni = player->FindNearestCreature(NPC_MONI, 15.0f))
+            {
+                SayAfter(0, moni, 61404);
+                SayAfter(2, moni->FindNearestCreature(NPC_ALYN, 10.0f), 61405);
+                SayAfter(4, moni, 61406);
+            }
+
+        if (!_lines.count(61407))
+            if (Creature* gavin = player->FindNearestCreature(NPC_GAVIN, 15.0f))
+            {
+                SayAfter(0, gavin, 61407);
+                SayAfter(3, gavin, 61408);
+                SayAfter(6, FindJojo(player), 61409);
+            }
+
+        if (!_lines.count(61410))
+            SayAfter(0, player->FindNearestCreature(NPC_LERIA, 15.0f), 61410);
+        if (!_lines.count(61411))
+            SayAfter(0, player->FindNearestCreature(NPC_BRUNN, 15.0f), 61411);
+
+        if (!_lines.count(61412) && player->IsWithinDist2d(-8489.0f, 392.0f, 20.0f))
+        {
+            Creature* lucas = SummonSpeaker(player, NPC_LUCAS, { -8489.0f, 392.0f, 115.82f, 0.0f });
+            Creature* naanae = SummonSpeaker(player, NPC_NAANAE, { -8488.0f, 393.5f, 115.82f, 0.0f });
+            SayAfter(1, lucas, 61412);
+            SayAfter(3, naanae, 61413);
+            SayAfter(5, naanae, 61414);
+            SayAfter(8, me, 61415);
+            SayAfter(10, FindJojo(player), 61416);
+        }
     }
 
     ObjectGuid _owner;
     TaskScheduler _scheduler;
-    bool _greeted = false;
+    std::set<uint32> _lines;
 };
 
 static void FinishWanderingIsleDeparture(Player* player)
