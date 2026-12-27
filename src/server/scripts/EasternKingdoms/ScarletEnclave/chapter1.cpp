@@ -392,6 +392,7 @@ public:
 
 enum EyeOfAcherus
 {
+    SPELL_EYE_CONTROL           = 51852,
     SPELL_EYE_VISUAL            = 51892,
     SPELL_EYE_FLIGHT_BOOST      = 51923,
     SPELL_EYE_FLIGHT            = 51890,
@@ -417,7 +418,7 @@ class npc_eye_of_acherus : public CreatureScript
             npc_eye_of_acherusAI(Creature* creature) : ScriptedAI(creature)
             {
                 me->SetDisplayId(me->GetCreatureTemplate()->Modelid1);
-                if (Player* owner = me->GetCharmerOrOwner()->ToPlayer())
+                if (Player* owner = me->GetCharmerOrOwnerPlayerOrPlayerItself())
                 {
                     me->GetCharmInfo()->InitPossessCreateSpells();
                     owner->SendAutoRepeatCancel(me);
@@ -433,7 +434,17 @@ class npc_eye_of_acherus : public CreatureScript
                 init.Launch();
             }
 
-            void OnCharmed(bool /*apply*/) override { }
+            void OnCharmed(bool apply) override
+            {
+                // Losing the Eye to a Crusader ends possession without
+                // casting Recall. Return the knight to the control room.
+                if (!apply)
+                    if (Unit* owner = me->GetCharmer())
+                    {
+                        owner->RemoveAurasDueToSpell(SPELL_EYE_FLIGHT_BOOST);
+                        owner->RemoveAurasDueToSpell(SPELL_EYE_CONTROL);
+                    }
+            }
 
             void UpdateAI(uint32 diff) override
             {
@@ -448,7 +459,7 @@ class npc_eye_of_acherus : public CreatureScript
                             DoCast(me, SPELL_EYE_FLIGHT_BOOST);
 
                             me->SetControlled(false, UNIT_STATE_ROOT);
-                            if (Player* owner = me->GetCharmerOrOwner()->ToPlayer())
+                            if (Player* owner = me->GetCharmerOrOwnerPlayerOrPlayerItself())
                             {
                                 for (uint8 i = 0; i < MAX_MOVE_TYPE; ++i)
                                     me->SetSpeedRate(UnitMoveType(i), owner->GetSpeedRate(UnitMoveType(i)));
@@ -470,7 +481,7 @@ class npc_eye_of_acherus : public CreatureScript
                     me->SetSheath(SHEATH_STATE_MELEE);
                     me->RemoveAllAuras();
 
-                    if (Player* owner = me->GetCharmerOrOwner()->ToPlayer())
+                    if (Player* owner = me->GetCharmerOrOwnerPlayerOrPlayerItself())
                     {
                         owner->RemoveAura(SPELL_EYE_FLIGHT_BOOST);
                         for (uint8 i = 0; i < MAX_MOVE_TYPE; ++i)

@@ -177,6 +177,31 @@ WHERE (SELECT COUNT(DISTINCT g.id) FROM gameobject g JOIN gameobject_template t 
          AND t.type=1 AND t.Data1=1796 AND t.ScriptName='go_acherus_soul_prison')<>12
    OR (SELECT COUNT(*) FROM creature WHERE map=609 AND id=29521)<>12;
 
+-- The Eye needs both the four survey targets and the surrounding defenders.
+SELECT 'Death Comes From On High' AS issue
+WHERE (SELECT COUNT(DISTINCT id) FROM creature WHERE map=609 AND PhaseId=170
+       AND id IN (28525,28542,28543,28544))<>4
+   OR (SELECT COUNT(DISTINCT ConditionValue2) FROM conditions WHERE SourceTypeOrReferenceId=13
+       AND SourceGroup=1 AND SourceEntry=51859 AND ConditionTypeOrReference=31 AND ConditionValue1=3
+       AND ConditionValue2 IN (28525,28542,28543,28544))<>4
+   OR (SELECT COUNT(*) FROM creature WHERE map=609 AND PhaseGroup=371 AND id=28529)<108
+   OR (SELECT COUNT(DISTINCT id) FROM creature WHERE map=609 AND PhaseGroup=371
+       AND id IN (28530,28548,28558,28559,28560,28594))<>6;
+
+-- These actions must be on the possessed creature's bar for client casts.
+WITH buttons (entry, slot1, slot2, slot3, slot5) AS
+(
+    SELECT 28511, 51859, 51904, 52006, 52694
+    UNION ALL SELECT 28605, 52264, 52268, 0, 0
+    UNION ALL SELECT 28606, 52264, 52268, 0, 0
+    UNION ALL SELECT 28607, 52264, 52268, 0, 0
+    UNION ALL SELECT 28782, 52362, 0, 0, 0
+    UNION ALL SELECT 28833, 52435, 52576, 0, 52588
+    UNION ALL SELECT 28670, 53114, 53112, 53110, 0
+)
+SELECT b.* FROM buttons b LEFT JOIN creature_template t ON t.entry=b.entry
+WHERE t.entry IS NULL OR t.spell1<>b.slot1 OR t.spell2<>b.slot2 OR t.spell3<>b.slot3 OR t.spell5<>b.slot5;
+
 WITH bindings (spell_id, script) AS
 (
     SELECT 51769, 'spell_q12619_emblazon_runeblade'

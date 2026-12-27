@@ -1025,6 +1025,10 @@ bool Aura::CanBeSaved() const
     {
         case 44413: // Incanter's Absorption
         case 40075: // Fel Flak Fire
+        // The possessed Eye is temporary. Restoring its phase or flight
+        // boost without the Eye strands the knight on the next login.
+        case 51852: // The Eye of Acherus
+        case 51923: // Eye of Acherus Flight (Boost)
         case 55849: // Power Spark
             return false;
     }
