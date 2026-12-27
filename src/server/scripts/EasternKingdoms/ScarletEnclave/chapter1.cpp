@@ -944,125 +944,143 @@ struct npc_ros_dark_rider : public ScriptedAI
     }
 };
 
-// correct way: 52312 52314 52555 ...
-enum Creatures_SG
+enum GiftOfTheHarvester
 {
-    NPC_GHOULS = 28845,
-    NPC_GHOSTS = 28846,
-};
-class npc_dkc1_gothik : public CreatureScript
-{
-public:
-    npc_dkc1_gothik() : CreatureScript("npc_dkc1_gothik") { }
-
-    CreatureAI* GetAI(Creature* creature) const override
-    {
-        return new npc_dkc1_gothikAI(creature);
-    }
-
-    struct npc_dkc1_gothikAI : public ScriptedAI
-    {
-        npc_dkc1_gothikAI(Creature* creature) : ScriptedAI(creature) { }
-
-        void MoveInLineOfSight(Unit* who) override
-
-        {
-            ScriptedAI::MoveInLineOfSight(who);
-
-            if (who->GetEntry() == NPC_GHOULS && me->IsWithinDistInMap(who, 10.0f))
-            {
-                if (Unit* owner = who->GetOwner())
-                {
-                    if (Player* player = owner->ToPlayer())
-                    {
-                        Creature* creature = who->ToCreature();
-                        if (player->GetQuestStatus(12698) == QUEST_STATUS_INCOMPLETE)
-                            creature->CastSpell(owner, 52517, true);
-
-                        /// @todo Creatures must not be removed, but, must instead
-                        //      stand next to Gothik and be commanded into the pit
-                        //      and dig into the ground.
-                        creature->DespawnOrUnsummon();
-
-                        if (player->GetQuestStatus(12698) == QUEST_STATUS_COMPLETE)
-                            owner->RemoveAllMinionsByEntry(NPC_GHOSTS);
-                    }
-                }
-            }
-        }
-    };
-
+    QUEST_GIFT_THAT_KEEPS_ON_GIVING = 12698,
+    NPC_SCARLET_GHOUL               = 28845,
+    NPC_SCARLET_GHOST               = 28846,
+    SPELL_GHOUL_EMERGE              = 50142,
+    SPELL_GHOUL_SUBMERGE            = 26234,
+    SPELL_SCARLET_GHOUL_CREDIT      = 52517,
+    SAY_GHOUL_BIRTH                 = 0,
+    SAY_GOTHIK_PIT                  = 0,
+    POINT_GHOUL_PIT                 = 1
 };
 
-class npc_scarlet_ghoul : public CreatureScript
+struct npc_scarlet_ghoul : public ScriptedAI
 {
-public:
-    npc_scarlet_ghoul() : CreatureScript("npc_scarlet_ghoul") { }
+    explicit npc_scarlet_ghoul(Creature* creature) : ScriptedAI(creature) { }
 
-    CreatureAI* GetAI(Creature* creature) const override
+    void IsSummonedBy(Unit* owner) override
     {
-        return new npc_scarlet_ghoulAI(creature);
+        // The guardian defaults to aggressive. Chasing every miner in the
+        // mine leaves the player with five summons but none to turn in.
+        me->SetReactState(REACT_PASSIVE);
+        me->CastSpell(me, SPELL_GHOUL_EMERGE, true);
+        Talk(SAY_GHOUL_BIRTH, owner);
+        _angle = frand(0.0f, float(2 * M_PI));
     }
 
-    struct npc_scarlet_ghoulAI : public ScriptedAI
+    void AttackStart(Unit* target) override
     {
-        npc_scarlet_ghoulAI(Creature* creature) : ScriptedAI(creature)
+        if (!_delivered && target && target->GetEntry() == NPC_SCARLET_GHOST)
+            ScriptedAI::AttackStart(target);
+    }
+
+    void OwnerAttackedBy(Unit* attacker) override
+    {
+        if (!me->GetVictim())
+            AttackStart(attacker);
+    }
+
+    bool Deliver(Player* player)
+    {
+        if (_delivered)
+            return false;
+
+        _delivered = true;
+        me->CombatStop(true);
+        me->GetMotionMaster()->Clear();
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
+        me->CastSpell(player, SPELL_SCARLET_GHOUL_CREDIT, true);
+        _timer = 2000;
+        return true;
+    }
+
+    void MovementInform(uint32 type, uint32 pointId) override
+    {
+        if (type == POINT_MOTION_TYPE && pointId == POINT_GHOUL_PIT)
         {
-            // Ghouls should display their Birth Animation
-            // Crawling out of the ground
-            //DoCast(me, 35177, true);
-            //me->MonsterSay("Mommy?", LANG_UNIVERSAL, 0);
-            me->SetReactState(REACT_DEFENSIVE);
+            me->CastSpell(me, SPELL_GHOUL_SUBMERGE, true);
+            me->DespawnOrUnsummon(1500);
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
         }
 
-        void FindMinions(Unit* owner)
+        if (_delivered)
         {
-            std::list<TempSummon*> MinionList;
-            owner->GetAllMinionsByEntry(MinionList, NPC_GHOULS);
-
-            for (TempSummon* summon : MinionList)
-                if (summon->GetOwnerGUID() == me->GetOwnerGUID())
-                    if (summon->IsInCombat() && summon->getAttackerForHelper())
-                        AttackStart(summon->getAttackerForHelper());
-        }
-
-        void UpdateAI(uint32 /*diff*/) override
-        {
-            if (!me->IsInCombat())
+            if (_timer)
             {
-                if (Unit* owner = me->GetOwner())
-                {
-                    Player* plrOwner = owner->ToPlayer();
-                    if (plrOwner && plrOwner->IsInCombat())
-                    {
-                        if (plrOwner->getAttackerForHelper() && plrOwner->getAttackerForHelper()->GetEntry() == NPC_GHOSTS)
-                            AttackStart(plrOwner->getAttackerForHelper());
-                        else
-                            FindMinions(owner);
-                    }
-                }
+                _timer = 0;
+                me->GetMotionMaster()->MovePoint(POINT_GHOUL_PIT, 2364.8f, -5776.1f, 151.4f);
+                me->DespawnOrUnsummon(12000); // Fallback if the path is obstructed.
             }
+            return;
+        }
 
-            if (!UpdateVictim() || !me->GetVictim())
+        _timer = 500;
+        Player* player = me->GetCharmerOrOwnerPlayerOrPlayerItself();
+        if (!player || player->GetQuestStatus(QUEST_GIFT_THAT_KEEPS_ON_GIVING) != QUEST_STATUS_INCOMPLETE)
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (Unit* victim = me->GetVictim())
+        {
+            if (victim->IsAlive() && victim->GetEntry() == NPC_SCARLET_GHOST && me->IsWithinDistInMap(player, 20.0f))
+            {
+                DoMeleeAttackIfReady();
                 return;
-
-            //ScriptedAI::UpdateAI(diff);
-            //Check if we have a current target
-            if (me->EnsureVictim()->GetEntry() == NPC_GHOSTS)
-            {
-                if (me->isAttackReady())
-                {
-                    //If we are within range melee the target
-                    if (me->IsWithinMeleeRange(me->GetVictim()))
-                    {
-                        me->AttackerStateUpdate(me->GetVictim());
-                        me->resetAttackTimer();
-                    }
-                }
             }
+            me->AttackStop();
         }
-    };
 
+        if (me->GetMotionMaster()->GetCurrentMovementGeneratorType() != FOLLOW_MOTION_TYPE)
+            me->GetMotionMaster()->MoveFollow(player, PET_FOLLOW_DIST, _angle);
+    }
+
+private:
+    uint32 _timer = 1000;
+    float _angle = 0.0f;
+    bool _delivered = false;
+};
+
+struct npc_dkc1_gothik : public ScriptedAI
+{
+    explicit npc_dkc1_gothik(Creature* creature) : ScriptedAI(creature) { }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (who->GetEntry() != NPC_SCARLET_GHOUL || !who->IsAlive() || !me->IsWithinDistInMap(who, 10.0f))
+            return;
+
+        Player* owner = who->GetCharmerOrOwnerPlayerOrPlayerItself();
+        if (!owner || owner->GetQuestStatus(QUEST_GIFT_THAT_KEEPS_ON_GIVING) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        if (npc_scarlet_ghoul* ghoul = CAST_AI(npc_scarlet_ghoul, who->GetAI()))
+            if (ghoul->Deliver(owner) && !_orderTimer)
+            {
+                Talk(SAY_GOTHIK_PIT, owner);
+                _orderTimer = 5000;
+            }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _orderTimer = diff < _orderTimer ? _orderTimer - diff : 0;
+    }
+
+private:
+    uint32 _orderTimer = 0;
 };
 
 /*####
@@ -1192,41 +1210,44 @@ class npc_scarlet_miner : public CreatureScript
 
             void InitWaypoint()
             {
-                AddWaypoint(1, 2389.03f,     -5902.74f,     109.014f, 5000);
-                AddWaypoint(2, 2341.812012f, -5900.484863f, 102.619743f);
-                AddWaypoint(3, 2306.561279f, -5901.738281f, 91.792419f);
-                AddWaypoint(4, 2300.098389f, -5912.618652f, 86.014885f);
-                AddWaypoint(5, 2294.142090f, -5927.274414f, 75.316849f);
-                AddWaypoint(6, 2286.984375f, -5944.955566f, 63.714966f);
-                AddWaypoint(7, 2280.001709f, -5961.186035f, 54.228283f);
-                AddWaypoint(8, 2259.389648f, -5974.197754f, 42.359348f);
-                AddWaypoint(9, 2242.882812f, -5984.642578f, 32.827850f);
-                AddWaypoint(10, 2217.265625f, -6028.959473f, 7.675705f);
-                AddWaypoint(11, 2202.595947f, -6061.325684f, 5.882018f);
-                AddWaypoint(12, 2188.974609f, -6080.866699f, 3.370027f);
+                // Escort callbacks use zero-based node indices. The run flag
+                // is copied into each waypoint when the route is built.
+                AddWaypoint(0, 2389.03f,     -5902.74f,     109.014f, 5000);
+                SetRun();
+                AddWaypoint(1, 2341.812012f, -5900.484863f, 102.619743f);
+                AddWaypoint(2, 2306.561279f, -5901.738281f, 91.792419f);
+                AddWaypoint(3, 2300.098389f, -5912.618652f, 86.014885f);
+                AddWaypoint(4, 2294.142090f, -5927.274414f, 75.316849f);
+                AddWaypoint(5, 2286.984375f, -5944.955566f, 63.714966f);
+                AddWaypoint(6, 2280.001709f, -5961.186035f, 54.228283f);
+                AddWaypoint(7, 2259.389648f, -5974.197754f, 42.359348f);
+                AddWaypoint(8, 2242.882812f, -5984.642578f, 32.827850f);
+                AddWaypoint(9, 2217.265625f, -6028.959473f, 7.675705f);
+                AddWaypoint(10, 2202.595947f, -6061.325684f, 5.882018f);
+                AddWaypoint(11, 2188.974609f, -6080.866699f, 3.370027f);
 
                 if (urand(0, 1))
                 {
-                    AddWaypoint(13, 2176.483887f, -6110.407227f, 1.855181f);
-                    AddWaypoint(14, 2172.516602f, -6146.752441f, 1.074235f);
-                    AddWaypoint(15, 2138.918457f, -6158.920898f, 1.342926f);
-                    AddWaypoint(16, 2129.866699f, -6174.107910f, 4.380779f);
-                    AddWaypoint(17, 2117.709473f, -6193.830078f, 13.3542f, 10000);
+                    AddWaypoint(12, 2176.483887f, -6110.407227f, 1.855181f);
+                    AddWaypoint(13, 2172.516602f, -6146.752441f, 1.074235f);
+                    AddWaypoint(14, 2138.918457f, -6158.920898f, 1.342926f);
+                    AddWaypoint(15, 2129.866699f, -6174.107910f, 4.380779f);
+                    AddWaypoint(16, 2117.709473f, -6193.830078f, 13.3542f, 10000);
                 }
                 else
                 {
-                    AddWaypoint(13, 2184.190186f, -6166.447266f, 0.968877f);
-                    AddWaypoint(14, 2234.265625f, -6163.741211f, 0.916021f);
-                    AddWaypoint(15, 2268.071777f, -6158.750977f, 1.822252f);
-                    AddWaypoint(16, 2270.028320f, -6176.505859f, 6.340538f);
-                    AddWaypoint(17, 2271.739014f, -6195.401855f, 13.3542f, 10000);
+                    AddWaypoint(12, 2184.190186f, -6166.447266f, 0.968877f);
+                    AddWaypoint(13, 2234.265625f, -6163.741211f, 0.916021f);
+                    AddWaypoint(14, 2268.071777f, -6158.750977f, 1.822252f);
+                    AddWaypoint(15, 2270.028320f, -6176.505859f, 6.340538f);
+                    AddWaypoint(16, 2271.739014f, -6195.401855f, 13.3542f, 10000);
                 }
             }
 
             void SetGUID(ObjectGuid guid, int32 /*id = 0*/) override
             {
                 InitWaypoint();
-                Start(false, false, guid);
+                Start(false, true, guid);
                 SetDespawnAtFar(false);
             }
 
@@ -1234,20 +1255,19 @@ class npc_scarlet_miner : public CreatureScript
             {
                 switch (waypointId)
                 {
-                    case 1:
+                    case 0:
                         if (Unit* car = ObjectAccessor::GetCreature(*me, carGUID))
                             me->SetFacingToObject(car);
                         Talk(SAY_SCARLET_MINER_0);
-                        SetRun(true);
                         IntroTimer = 4000;
                         IntroPhase = 1;
                         break;
-                    case 17:
+                    case 16:
                         if (Unit* car = ObjectAccessor::GetCreature(*me, carGUID))
                         {
                             me->SetFacingToObject(car);
-                            car->Relocate(car->GetPositionX(), car->GetPositionY(), me->GetPositionZ() + 1);
-                            car->StopMoving();
+                            car->GetMotionMaster()->Clear();
+                            car->GetMotionMaster()->MovePoint(1, *me, false);
                             car->RemoveAura(SPELL_CART_DRAG);
                         }
                         Talk(SAY_SCARLET_MINER_1);
@@ -1290,7 +1310,88 @@ class npc_scarlet_miner : public CreatureScript
         }
 };
 
-// npc 28912 quest 17217 boss 29001 mob 29007 go 191092
+enum LightPoint
+{
+    QUEST_MASSACRE_AT_LIGHTS_POINT = 12701,
+    NPC_SCARLET_FLEET_DEFENDER     = 28834,
+    NPC_SCARLET_LAND_CANNON        = 28850,
+    SPELL_CANNONBALL               = 52539
+};
+
+// Each ship has three usable guns. Defenders rush the occupied gun from
+// its own pier, so both routes have enough targets even with other players
+// clearing the beach. Unmanned guns do not spawn attackers.
+struct npc_lights_point_cannon : public VehicleAI
+{
+    explicit npc_lights_point_cannon(Creature* creature) : VehicleAI(creature), _defenders(creature) { }
+
+    void PassengerBoarded(Unit* passenger, int8 /*seat*/, bool apply) override
+    {
+        if (!passenger->IsPlayer())
+            return;
+
+        if (apply)
+            _waveTimer = 5000;
+        else
+        {
+            _waveTimer = 0;
+            _defenders.DespawnAll();
+        }
+    }
+
+    void SummonedCreatureDies(Creature* summon, Unit* /*killer*/) override
+    {
+        // Corpses waiting to despawn must not block the next group.
+        _defenders.Despawn(summon);
+    }
+
+    void SummonedCreatureDespawn(Creature* summon) override
+    {
+        _defenders.Despawn(summon);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        VehicleAI::UpdateAI(diff);
+        if (!_waveTimer)
+            return;
+
+        if (_waveTimer > diff)
+        {
+            _waveTimer -= diff;
+            return;
+        }
+
+        Player* gunner = me->GetCharmerOrOwnerPlayerOrPlayerItself();
+        if (!gunner || gunner->GetQuestStatus(QUEST_MASSACRE_AT_LIGHTS_POINT) != QUEST_STATUS_INCOMPLETE)
+        {
+            _waveTimer = 0;
+            return;
+        }
+
+        _waveTimer = 6000;
+        if (Creature* cannon = me->FindNearestCreature(NPC_SCARLET_LAND_CANNON, 100.0f))
+            cannon->CastSpell(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), SPELL_CANNONBALL, false);
+
+        Position const pier = me->GetPositionX() < 2180.0f
+            ? Position(2138.9f, -6158.9f, 1.34f, 4.2f)
+            : Position(2268.1f, -6158.8f, 1.82f, 4.7f);
+        for (uint8 i = 0; i < 7 && _defenders.size() < 21; ++i)
+        {
+            Position spawn = pier;
+            me->MovePosition(spawn, frand(0.0f, 3.0f), frand(0.0f, float(2 * M_PI)));
+            if (Creature* defender = me->SummonCreature(NPC_SCARLET_FLEET_DEFENDER, spawn, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 45000))
+            {
+                _defenders.Summon(defender);
+                defender->AI()->AttackStart(me);
+            }
+        }
+    }
+
+private:
+    SummonList _defenders;
+    uint32 _waveTimer = 0;
+};
 
 void AddSC_the_scarlet_enclave_c1()
 {
@@ -1303,8 +1404,9 @@ void AddSC_the_scarlet_enclave_c1()
     new npc_dark_rider_of_acherus();
     RegisterCreatureAI(npc_acherus_deathcharger);
     RegisterCreatureAI(npc_ros_dark_rider);
-    new npc_dkc1_gothik();
-    new npc_scarlet_ghoul();
+    RegisterCreatureAI(npc_dkc1_gothik);
+    RegisterCreatureAI(npc_scarlet_ghoul);
     new npc_scarlet_miner();
     new npc_scarlet_miner_cart();
+    RegisterCreatureAI(npc_lights_point_cannon);
 }
