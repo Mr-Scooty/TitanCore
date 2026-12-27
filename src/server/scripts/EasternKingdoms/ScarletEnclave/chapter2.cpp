@@ -401,101 +401,112 @@ public:
     }
 };
 
-//Scarlet courier
-enum ScarletCourierEnum
+// Ambush at the Overlook. The tree and courier are separate summons of
+// the knight who used Makeshift Cover. Multiple ambushes may overlap.
+enum ScarletCourier
 {
-    SAY_TREE1                          = 0,
-    SAY_TREE2                          = 1,
-    SPELL_SHOOT                        = 52818,
-    GO_INCONSPICUOUS_TREE              = 191144,
-    NPC_SCARLET_COURIER                = 29076
+    SAY_TREE1             = 0,
+    SAY_TREE2             = 1,
+    QUEST_AMBUSH          = 12754,
+    SPELL_COVER           = 53061,
+    GO_INCONSPICUOUS_TREE = 191144,
+    POINT_TREE            = 1
 };
 
-class npc_scarlet_courier : public CreatureScript
+struct npc_scarlet_courier : public ScriptedAI
 {
-public:
-    npc_scarlet_courier() : CreatureScript("npc_scarlet_courier") { }
+    explicit npc_scarlet_courier(Creature* creature) : ScriptedAI(creature) { }
 
-    CreatureAI* GetAI(Creature* creature) const override
+    void Reset() override
     {
-        return new npc_scarlet_courierAI(creature);
+        me->SetReactState(REACT_PASSIVE);
+        _tree.Clear();
+        _timer = 3000;
     }
 
-    struct npc_scarlet_courierAI : public ScriptedAI
+    void IsSummonedBy(Unit* summoner) override
     {
-        npc_scarlet_courierAI(Creature* creature) : ScriptedAI(creature)
+        _knight = summoner->GetGUID();
+    }
+
+    void EnterCombat(Unit* /*who*/) override
+    {
+        me->SetReactState(REACT_AGGRESSIVE);
+        Talk(SAY_TREE2);
+        me->Dismount();
+        _timer = 0;
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type == POINT_MOTION_TYPE && id == POINT_TREE && !me->IsInCombat())
+            _timer = 3000;
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (UpdateVictim())
         {
-            Initialize();
-        }
-
-        void Initialize()
-        {
-            uiStage = 1;
-            uiStage_timer = 3000;
-        }
-
-        uint32 uiStage;
-        uint32 uiStage_timer;
-
-        void Reset() override
-        {
-            me->Mount(14338); // not sure about this id
-            Initialize();
-        }
-
-        void EnterCombat(Unit* /*who*/) override
-        {
-            Talk(SAY_TREE2);
-            me->Dismount();
-            uiStage = 0;
-        }
-
-        void MovementInform(uint32 type, uint32 id) override
-        {
-            if (type != POINT_MOTION_TYPE)
-                return;
-
-            if (id == 1)
-                uiStage = 2;
-        }
-
-        void UpdateAI(uint32 diff) override
-        {
-            if (uiStage && !me->IsInCombat())
-            {
-                if (uiStage_timer <= diff)
-                {
-                    switch (uiStage)
-                    {
-                    case 1:
-                        me->SetWalk(true);
-                        if (GameObject* tree = me->FindNearestGameObject(GO_INCONSPICUOUS_TREE, 40.0f))
-                        {
-                            Talk(SAY_TREE1);
-                            float x, y, z;
-                            tree->GetContactPoint(me, x, y, z);
-                            me->GetMotionMaster()->MovePoint(1, x, y, z);
-                        }
-                        break;
-                    case 2:
-                        if (GameObject* tree = me->FindNearestGameObject(GO_INCONSPICUOUS_TREE, 40.0f))
-                            if (Unit* unit = tree->GetOwner())
-                                AttackStart(unit);
-                        break;
-                    }
-                    uiStage_timer = 3000;
-                    uiStage = 0;
-                } else uiStage_timer -= diff;
-            }
-
-            if (!UpdateVictim())
-                return;
-
             DoMeleeAttackIfReady();
+            return;
         }
-    };
 
+        if (!_timer)
+            return;
+
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        _timer = 0;
+        Player* player = ObjectAccessor::GetPlayer(*me, _knight);
+        if (!player || !player->IsAlive() || player->GetQuestStatus(QUEST_AMBUSH) != QUEST_STATUS_INCOMPLETE)
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (_tree.IsEmpty())
+        {
+            std::list<GameObject*> trees;
+            me->GetGameObjectListWithEntryInGrid(trees, GO_INCONSPICUOUS_TREE, 40.0f);
+            for (GameObject* tree : trees)
+            {
+                if (tree->GetOwnerGUID() != _knight || !tree->isSpawned())
+                    continue;
+
+                _tree = tree->GetGUID();
+                Talk(SAY_TREE1, player);
+                float x, y, z;
+                tree->GetContactPoint(me, x, y, z);
+                me->SetWalk(true);
+                me->GetMotionMaster()->MovePoint(POINT_TREE, x, y, z);
+                return;
+            }
+        }
+        else if (me->IsWithinDistInMap(player, 40.0f))
+        {
+            if (GameObject* tree = ObjectAccessor::GetGameObject(*me, _tree))
+                if (tree->GetOwnerGUID() == _knight)
+                    tree->Delete();
+
+            player->RemoveAurasDueToSpell(SPELL_COVER);
+            me->SetReactState(REACT_AGGRESSIVE);
+            AttackStart(player);
+            return;
+        }
+
+        me->DespawnOrUnsummon();
+    }
+
+private:
+    ObjectGuid _knight;
+    ObjectGuid _tree;
+    uint32 _timer = 0;
 };
+
 
 //Koltira & Valroth- Breakout
 
@@ -742,7 +753,7 @@ private:
 void AddSC_the_scarlet_enclave_c2()
 {
     new npc_crusade_persuaded();
-    new npc_scarlet_courier();
+    RegisterCreatureAI(npc_scarlet_courier);
     new npc_koltira_deathweaver();
     new npc_high_inquisitor_valroth();
     RegisterCreatureAI(npc_a_special_surprise);
