@@ -20,6 +20,7 @@
 #include "AreaTrigger.h"
 #include "AreaTriggerAI.h"
 #include "CellImpl.h"
+#include "ChatTextBuilder.h"
 #include "GridNotifiersImpl.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
@@ -34,6 +35,7 @@
 #include "Map.h"
 #include "PhasingHandler.h"
 #include "Player.h"
+#include "QuestDef.h"
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "SpellScript.h"
@@ -2281,6 +2283,16 @@ enum WanderingIsleDeparture
 {
     MAP_WANDERING_ISLE        = 860,
     QUEST_A_NEW_FATE          = 31450,
+    QUEST_JOINING_ALLIANCE    = 30987,
+    QUEST_JOINING_HORDE       = 31012,
+    QUEST_THE_HORDE_WAY       = 31013,
+    NPC_AYSA_STORMWIND        = 61792,
+    NPC_JOJO_STORMWIND        = 61793,
+    NPC_JI_ORGRIMMAR          = 62081,
+    NPC_GARROSH_ESCORT        = 62087,
+    NPC_FACTION_CHOICE        = 64592,
+    SPELL_FACTION_LEAD_IN     = 126162,
+    SPELL_SUMMON_JI_ORGRIMMAR = 120749,
     SPELL_CHOOSE_ALLIANCE     = 113244,
     SPELL_CHOOSE_HORDE        = 113245,
     SPELL_ALLIANCE_ARRIVAL    = 116957,
@@ -2288,6 +2300,96 @@ enum WanderingIsleDeparture
     SPELL_ALLIANCE_MOVIE      = 130422,
     SPELL_HORDE_MOVIE         = 132211,
     SPELL_BALLOON_EXIT_MOVIE  = 132212
+};
+
+// Personal summons use the player's summoner GUID, but are not necessarily
+// controlled minions. Do not dismiss another student's copy in a busy city.
+static void DismissIsleSummons(Player* player, uint32 entry)
+{
+    std::list<Creature*> summons;
+    player->GetCreatureListWithEntryInGrid(summons, entry, player->GetVisibilityRange());
+    for (Creature* summon : summons)
+        if (summon->IsSummon() && summon->ToTempSummon()->GetSummonerGUID() == player->GetGUID())
+            summon->DespawnOrUnsummon();
+}
+
+class q_wandering_isle_departure : public QuestScript
+{
+public:
+    q_wandering_isle_departure() : QuestScript("q_wandering_isle_departure") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* quest, QuestStatus /*oldStatus*/, QuestStatus status) override
+    {
+        if (status != QUEST_STATUS_NONE && status != QUEST_STATUS_REWARDED)
+            return;
+
+        switch (quest->GetQuestId())
+        {
+            case QUEST_A_NEW_FATE:
+                DismissIsleSummons(player, NPC_FACTION_CHOICE);
+                player->RemoveAura(SPELL_FACTION_LEAD_IN);
+                player->RemoveAura(SPELL_ALLIANCE_ARRIVAL);
+                player->RemoveAura(SPELL_HORDE_ARRIVAL);
+                break;
+            case QUEST_JOINING_ALLIANCE:
+                DismissIsleSummons(player, NPC_AYSA_STORMWIND);
+                DismissIsleSummons(player, NPC_JOJO_STORMWIND);
+                break;
+            case QUEST_THE_HORDE_WAY:
+                DismissIsleSummons(player, NPC_GARROSH_ESCORT);
+                [[fallthrough]];
+            case QUEST_JOINING_HORDE:
+                DismissIsleSummons(player, NPC_JI_ORGRIMMAR);
+                player->RemoveAura(SPELL_SUMMON_JI_ORGRIMMAR);
+                break;
+        }
+    }
+};
+
+struct npc_tushui_companion : public ScriptedAI
+{
+    explicit npc_tushui_companion(Creature* creature) : ScriptedAI(creature) { }
+
+    void IsSummonedBy(Unit* summoner) override
+    {
+        if (!summoner || !summoner->IsPlayer())
+            return;
+
+        _owner = summoner->GetGUID();
+        me->SetReactState(REACT_PASSIVE);
+        me->GetMotionMaster()->MoveFollow(summoner, 2.0f, me->GetEntry() == NPC_AYSA_STORMWIND ? 2.4f : 3.9f);
+        _scheduler.Schedule(Seconds(1), [this](TaskContext context)
+        {
+            Player* player = ObjectAccessor::GetPlayer(*me, _owner);
+            if (!player || player->GetQuestStatus(QUEST_JOINING_ALLIANCE) != QUEST_STATUS_COMPLETE)
+            {
+                me->DespawnOrUnsummon();
+                return;
+            }
+
+            if (me->GetEntry() == NPC_AYSA_STORMWIND)
+                CheckDialogue(player);
+            context.Repeat();
+        });
+    }
+
+    void UpdateAI(uint32 diff) override { _scheduler.Update(diff); }
+
+private:
+    void CheckDialogue(Player* player)
+    {
+        if (_greeted)
+            return;
+
+        _greeted = true;
+        Trinity::BroadcastTextBuilder builder(me, CHAT_MSG_MONSTER_SAY, 61421, me->getGender(), player);
+        Trinity::LocalizedPacketDo<Trinity::BroadcastTextBuilder> send(builder);
+        send(player);
+    }
+
+    ObjectGuid _owner;
+    TaskScheduler _scheduler;
+    bool _greeted = false;
 };
 
 static void FinishWanderingIsleDeparture(Player* player)
@@ -2360,6 +2462,8 @@ class spell_balloon_exit_timer : public AuraScript
 
 void AddSC_the_wandering_isle()
 {
+    new q_wandering_isle_departure();
+    RegisterCreatureAI(npc_tushui_companion);
     new player_wandering_isle();
     new at_cave_of_meditation();
     RegisterSpellScript(spell_summon_troublemaker);

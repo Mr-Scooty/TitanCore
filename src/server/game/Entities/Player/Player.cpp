@@ -23792,6 +23792,22 @@ void Player::SendInitialPacketsAfterAddToMap()
 
     CastSpell(this, 836, true);                             // LOGINEFFECT
 
+    // Quest companions are not saved with the character. Only replay the
+    // flagged accept spells at login, not on every change of map.
+    if (GetSession()->PlayerLoading())
+    {
+        for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+        {
+            uint32 questId = GetQuestSlotQuestId(slot);
+            if (!questId || GetQuestStatus(questId) == QUEST_STATUS_FAILED)
+                continue;
+
+            if (Quest const* quest = sObjectMgr->GetQuestTemplate(questId))
+                if ((quest->GetFlagsEx() & QUEST_FLAGS_EX_RECAST_ACCEPT_SPELL_ON_LOGIN) && quest->GetSrcSpell())
+                    CastSpell(this, quest->GetSrcSpell(), true);
+        }
+    }
+
     // set some aura effects that send packet to player client after add player to map
     // SendMessageToSet not send it to player not it map, only for aura that not changed anything at re-apply
     // same auras state lost at far teleport, send it one more time in this case also
