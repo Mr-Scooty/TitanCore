@@ -137,6 +137,28 @@ SELECT b.spell_id, b.script AS missing_script
 FROM bindings b LEFT JOIN spell_script_names s ON s.spell_id=b.spell_id AND s.ScriptName=b.script
 WHERE s.spell_id IS NULL;
 
+-- The menu, quest state and linked action must agree. Morning Breeze Village
+-- has no objectives, so it already counts as complete while travelling.
+WITH choices (creature_id, menu_id, quest_id, condition_id, spell_id) AS
+(
+    SELECT 55556, 13140, 29774, 9, 104017
+    UNION ALL SELECT 54786, 13158, 29776, 28, 104396
+    UNION ALL SELECT 56013, 13726, 31450, 9, 108897
+)
+SELECT m.quest_id, m.creature_id, m.menu_id, 'missing quest dialogue or action' AS issue
+FROM choices m
+LEFT JOIN creature_template t ON t.entry=m.creature_id AND t.gossip_menu_id=m.menu_id
+    AND t.AIName='SmartAI' AND (t.npcflag & 1)<>0
+LEFT JOIN gossip_menu_option o ON o.MenuId=m.menu_id AND o.OptionIndex=0 AND o.OptionType=1
+LEFT JOIN conditions c ON c.SourceTypeOrReferenceId=15 AND c.SourceGroup=m.menu_id AND c.SourceEntry=0
+    AND c.ConditionTypeOrReference=m.condition_id AND c.ConditionValue1=m.quest_id AND c.NegativeCondition=0
+LEFT JOIN smart_scripts s ON s.entryorguid=m.creature_id AND s.source_type=0 AND s.event_type=62
+    AND s.event_param1=m.menu_id AND s.event_param2=0
+LEFT JOIN smart_scripts a ON a.entryorguid=m.creature_id AND a.source_type=0 AND a.id=s.link AND a.event_type=61
+WHERE t.entry IS NULL OR o.MenuId IS NULL OR c.SourceGroup IS NULL OR a.id IS NULL
+    OR NOT ((s.action_type=72 AND a.action_type=85 AND a.action_param1=m.spell_id AND a.target_type=7)
+        OR (a.action_type=72 AND s.action_type=85 AND s.action_param1=m.spell_id AND s.target_type=7));
+
 -- Restrict stored player lists to the four actors who address the player.
 WITH listeners (sender, source_type, recipient) AS
 (

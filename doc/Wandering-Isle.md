@@ -34,6 +34,7 @@ The route follows the supplied WoWPro 7.3.5W neutral guide (`01_12_Fluclo_Panda.
 
 ## Recovery and presentation checks
 
+- On Morning Breeze Village (29776), ride Shang Xi's wind to the top of the temple. Return to him before handing in the quest. Ask for another lift and follow Ji across the bridges. After handing in the quest, the Uplifting Draft at the temple provides the return trip until the balloon journey.
 - Check the quest map after completing objectives. Shang Xi, Wei, Ji and Garrosh should be close to their turn-in markers. From Bad to Worse should point to Jojo at the wreck. The old extra marker at the forest camp had no quest giver.
 - Bring Huo past Chia-hui and the brewers on the way to the temple. Check that Chia-hui notices Huo and Brewer Lin congratulates you. After Mandori Gate, listen for Korga and Wei at the camp. Try both passages with a pet or another player nearby.
 - Try two players in the same phase. Check the companion, escort and balloon for each player. Abandon and retake an escort, dismount early, and reconnect before and after flight credit.
