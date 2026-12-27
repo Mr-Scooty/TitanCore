@@ -3078,6 +3078,21 @@ ObjectList* SmartScript::GetWorldObjectsInDist(float dist)
         Trinity::AllWorldObjectsInRange u_check(obj, dist);
         Trinity::WorldObjectListSearcher<Trinity::AllWorldObjectsInRange> searcher(obj, *targets, u_check);
         Cell::VisitAllObjects(obj, searcher, dist);
+
+        // Two players can run the same scene at the same coordinates. An
+        // actor may signal its own cast and shared NPCs, but never a private
+        // copy of another player's actor in the same phase.
+        if (me && me->IsSummon() && me->ToTempSummon()->IsVisibleBySummonerOnly())
+        {
+            targets->remove_if([owner = me->ToTempSummon()->GetSummonerGUID()](WorldObject* target)
+            {
+                if (Creature* creature = target->ToCreature())
+                    if (TempSummon* summon = creature->ToTempSummon())
+                        return summon->IsVisibleBySummonerOnly() && summon->GetSummonerGUID() != owner;
+
+                return false;
+            });
+        }
     }
     return targets;
 }
