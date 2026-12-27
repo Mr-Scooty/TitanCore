@@ -48,19 +48,7 @@ public:
 
     struct npc_valkyr_battle_maidenAI : public PassiveAI
     {
-        npc_valkyr_battle_maidenAI(Creature* creature) : PassiveAI(creature)
-        {
-            Initialize();
-        }
-
-        void Initialize()
-        {
-            FlyBackTimer = 500;
-            phase = 0;
-            x = 0.f;
-            y = 0.f;
-            z = 0.f;
-        }
+        explicit npc_valkyr_battle_maidenAI(Creature* creature) : PassiveAI(creature) { }
 
         uint32 FlyBackTimer;
         float x, y, z;
@@ -68,6 +56,10 @@ public:
 
         void Reset() override
         {
+            FlyBackTimer = 500;
+            phase = 0;
+            if (TempSummon* maiden = me->ToTempSummon())
+                maiden->SetVisibleBySummonerOnly(true);
             me->setActive(true);
             me->SetVisible(false);
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
@@ -85,13 +77,14 @@ public:
         {
             if (FlyBackTimer <= diff)
             {
-                Player* player = NULL;
-                if (me->IsSummon())
-                    if (Unit* summoner = me->ToTempSummon()->GetSummoner())
-                        player = summoner->ToPlayer();
-
-                if (!player)
-                    phase = 3;
+                TempSummon* maiden = me->ToTempSummon();
+                Unit* summoner = maiden ? maiden->GetSummoner() : nullptr;
+                Player* player = summoner ? summoner->ToPlayer() : nullptr;
+                if (!player || player->IsAlive())
+                {
+                    me->DespawnOrUnsummon();
+                    return;
+                }
 
                 switch (phase)
                 {
@@ -124,10 +117,7 @@ public:
                         FlyBackTimer = 3000;
                         break;
                     case 4:
-                        me->DisappearAndDie();
-                        break;
-                    default:
-                        //Nothing To DO
+                        me->DespawnOrUnsummon();
                         break;
                 }
                 ++phase;
