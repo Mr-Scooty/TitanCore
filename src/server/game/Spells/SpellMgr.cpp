@@ -3436,10 +3436,80 @@ void SpellMgr::LoadSpellInfoCorrections()
     });
     // ENDOF FIRELANDS SPELLS
 
-    // Summon Master Li Fei
-    ApplySpellFix({ 102445 }, [](SpellInfo* spellInfo)
+    // The Wandering Isle. Position the quest summons at the corresponding
+    // stage of the journey, using spell_target_position for their destinations.
+    ApplySpellFix({
+        102445, 102499,                 // Master Li Fei and Fire Crash
+        118499, 118500, 116190, 116191, // Temple of Five Dawns
+        108786, 108827, 108847, 108858, // Jojo's training materials
+        104450, 104571, 126040,         // Morning Breeze Village
+        105333, 106623,                 // Master Shang Xi's two escorts replace the phased quest giver
+        115334, 115336, 115338, 117973, // Mandori Village and Ji's escort from Pei-Wu Forest
+        115493, 115494, 115495, 117597  // Pei-Wu Forest and the wreck
+    }, [](SpellInfo* spellInfo)
     {
         const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->TargetA = SpellImplicitTargetInfo(TARGET_DEST_DB);
+    });
+
+    ApplySpellFix({ 107924 }, [](SpellInfo* spellInfo) // Hunter training weapon removal
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_1))->TargetA = SpellImplicitTargetInfo(TARGET_UNIT_CASTER);
+    });
+
+    // Triggered outside a channel. The island scripts choose the actual spawn points.
+    ApplySpellFix({ 102207, 114698, 116810, 117400 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->TargetA = SpellImplicitTargetInfo(TARGET_DEST_CASTER);
+    });
+
+    ApplySpellFix({ 114710, 118032 }, [](SpellInfo* spellInfo) // Troublemaker and Water Spout
+    {
+        spellInfo->MaxAffectedTargets = 1;
+    });
+
+    ApplySpellFix({ 109062 }, [](SpellInfo* spellInfo) // Zhao-Ren's lightning
+    {
+        spellInfo->CastTimeEntry = sSpellCastTimesStore.LookupEntry(1);
+    });
+
+    // The client references a server-only pulse (117786). The active healer
+    // count drives the player's alternate power through spell 117783.
+    ApplySpellFix({ 117784, 117932 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->ApplyAuraName = SPELL_AURA_DUMMY;
+    });
+
+    ApplySpellFix({ 114685 }, [](SpellInfo* spellInfo) // Flame Spout
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->MaxRadiusEntry = sSpellRadiusStore.LookupEntry(EFFECT_RADIUS_1_YARD);
+    });
+
+    ApplySpellFix({ 102717 }, [](SpellInfo* spellInfo) // Jump between balance poles
+    {
+        spellInfo->RecoveryTime = 0;
+    });
+
+    ApplySpellFix({ 108845 }, [](SpellInfo* spellInfo) // Summon Jojo Ironbrow
+    {
+        spellInfo->DurationEntry = sSpellDurationStore.LookupEntry(4); // 2 minutes
+    });
+
+    ApplySpellFix({ 60603 }, [](SpellInfo* spellInfo) // Eject Passenger 1, seat numbers are one-based
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->BasePoints = 1;
+    });
+
+    // Accepting the mainland quests phases out the greeters before their
+    // travelling counterparts are summoned. Ji also joins Garrosh in the hold.
+    ApplySpellFix({ 120344, 120345, 120749 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->TargetA = SpellImplicitTargetInfo(TARGET_DEST_CASTER);
+    });
+
+    // The gong, balloon and Garrosh's escort select nearby objects.
+    ApplySpellFix({ 104012, 105002, 120753 }, [](SpellInfo* spellInfo)
+    {
+        spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(7); // 10 yards
     });
 
     SpellInfo* spellInfo = NULL;
