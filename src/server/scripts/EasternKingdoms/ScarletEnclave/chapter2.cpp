@@ -209,24 +209,38 @@ class npc_koltira_deathweaver : public CreatureScript
 public:
     npc_koltira_deathweaver() : CreatureScript("npc_koltira_deathweaver") { }
 
-    bool OnQuestAccept(Player* player, Creature* creature, const Quest* quest) override
-    {
-        if (quest->GetQuestId() == QUEST_BREAKOUT)
-        {
-            creature->SetStandState(UNIT_STAND_STATE_STAND);
-
-            if (npc_escortAI* escortAI = CAST_AI(npc_koltira_deathweaver::npc_koltira_deathweaverAI, creature->AI()))
-                escortAI->Start(false, false, player->GetGUID());
-        }
-        return true;
-    }
-
     struct npc_koltira_deathweaverAI : public npc_escortAI
     {
         npc_koltira_deathweaverAI(Creature* creature) : npc_escortAI(creature)
         {
             Initialize();
-            me->SetReactState(REACT_DEFENSIVE);
+            me->SetReactState(REACT_PASSIVE);
+        }
+
+        void StartBreakout(Player* player)
+        {
+            if (HasEscortState(STATE_ESCORT_ESCORTING))
+                return;
+
+            me->CombatStop(true);
+            me->SetStandState(UNIT_STAND_STATE_STAND);
+            Start(false, false, player->GetGUID());
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
+        }
+
+        void sQuestAccept(Player* player, Quest const* quest) override
+        {
+            if (quest->GetQuestId() == QUEST_BREAKOUT)
+                StartBreakout(player);
+        }
+
+        // Do not chase the guards upstairs. Players returning after a wipe
+        // or disconnect can resume by approaching the prisoner again.
+        void MoveInLineOfSight(Unit* who) override
+        {
+            if (!HasEscortState(STATE_ESCORT_ESCORTING) && who->IsPlayer() && who->IsAlive() &&
+                me->IsWithinDistInMap(who, INTERACTION_DISTANCE) && who->ToPlayer()->GetQuestStatus(QUEST_BREAKOUT) == QUEST_STATUS_INCOMPLETE)
+                StartBreakout(who->ToPlayer());
         }
 
         void Initialize()
@@ -245,6 +259,8 @@ public:
                 me->RemoveAurasDueToSpell(SPELL_ANTI_MAGIC_ZONE);
                 me->RemoveAurasDueToSpell(SPELL_KOLTIRA_TRANSFORM);
                 me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+                me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
+                me->SetControlled(false, UNIT_STATE_ROOT);
             }
         }
 
@@ -265,6 +281,7 @@ public:
                     break;
                 case 3:
                     SetEscortPaused(true);
+                    me->SetControlled(true, UNIT_STATE_ROOT);
                     me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
                     me->SetStandState(UNIT_STAND_STATE_KNEEL);
                     Talk(SAY_BREAKOUT2);
@@ -284,13 +301,12 @@ public:
 
         void JustSummoned(Creature* summoned) override
         {
+            summoned->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
             if (Player* player = GetPlayerForEscort())
                 summoned->AI()->AttackStart(player);
 
             if (summoned->GetEntry() == NPC_HIGH_INQUISITOR_VALROTH)
                 valrothGUID = summoned->GetGUID();
-
-            summoned->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
         }
 
         void SummonAcolyte(uint32 uiAmount)
@@ -305,6 +321,13 @@ public:
 
             if (HasEscortState(STATE_ESCORT_PAUSED))
             {
+                Player* player = GetPlayerForEscort();
+                if (!player || player->GetQuestStatus(QUEST_BREAKOUT) == QUEST_STATUS_NONE || !player->IsAlive())
+                {
+                    me->DespawnOrUnsummon();
+                    return;
+                }
+
                 if (waveTimer <= uiDiff)
                 {
                     switch (wave)
@@ -353,6 +376,7 @@ public:
                             break;
                         case 6:
                             Talk(SAY_BREAKOUT10);
+                            me->SetControlled(false, UNIT_STATE_ROOT);
                             SetEscortPaused(false);
                             break;
                     }
@@ -561,7 +585,8 @@ public:
         void JustDied(Unit* killer) override
         {
             Talk(SAY_VALROTH_DEATH);
-            killer->CastSpell(me, SPELL_SUMMON_VALROTH_REMAINS, true);
+            if (Player* player = killer ? killer->GetAffectingPlayer() : nullptr)
+                player->CastSpell(me, SPELL_SUMMON_VALROTH_REMAINS, true);
         }
     };
 

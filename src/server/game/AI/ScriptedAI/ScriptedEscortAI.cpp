@@ -410,6 +410,8 @@ void npc_escortAI::FillPointMovementListForCreature()
     if (!movePoints)
         return;
 
+    // Resetting a database escort must not append another copy on each respawn.
+    _path.nodes.clear();
     LastWP = movePoints->back().uiPointId;
 
     for (const ScriptPointMove &point : *movePoints)
