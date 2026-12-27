@@ -58,7 +58,6 @@ enum DeathKnightSpells
     SPELL_DK_DEATH_GRIP_TAUNT                   = 51399,
     SPELL_DK_DEATH_STRIKE_HEAL                  = 45470,
     SPELL_DK_DEATH_STRIKE_OFFHAND               = 66188,
-    SPELL_DK_FESTERING_WOUND                    = 194310,
     SPELL_DK_FROST                              = 137006,
     SPELL_DK_FROST_FEVER                        = 55095,
     SPELL_DK_GLYPH_OF_FOUL_MENAGERIE            = 58642,
@@ -659,38 +658,6 @@ class spell_dk_death_strike : public SpellScriptLoader
         }
 };
 
-// 85948 - Festering Strike
-class spell_dk_festering_strike : public SpellScriptLoader
-{
-    public:
-        spell_dk_festering_strike() : SpellScriptLoader("spell_dk_festering_strike") { }
-
-        class spell_dk_festering_strike_SpellScript : public SpellScript
-        {
-            PrepareSpellScript(spell_dk_festering_strike_SpellScript);
-
-            bool Validate(SpellInfo const* /*spellInfo*/) override
-            {
-                return ValidateSpellInfo({ SPELL_DK_FESTERING_WOUND });
-            }
-
-            void HandleScriptEffect(SpellEffIndex /*effIndex*/)
-            {
-                GetCaster()->CastCustomSpell(SPELL_DK_FESTERING_WOUND, SPELLVALUE_AURA_STACK, GetEffectValue(), GetHitUnit(), TRIGGERED_FULL_MASK);
-            }
-
-            void Register() override
-            {
-                OnEffectHitTarget += SpellEffectFn(spell_dk_festering_strike_SpellScript::HandleScriptEffect, EFFECT_2, SPELL_EFFECT_DUMMY);
-            }
-        };
-
-        SpellScript* GetSpellScript() const override
-        {
-            return new spell_dk_festering_strike_SpellScript();
-        }
-};
-
 // 47496 - Explode, Ghoul spell for Corpse Explosion
 class spell_dk_ghoul_explode : public SpellScriptLoader
 {
@@ -1088,7 +1055,6 @@ void AddSC_deathknight_spell_scripts()
     RegisterSpellScript(spell_dk_runic_power_spent);
     new spell_dk_death_pact();
     new spell_dk_death_strike();
-    new spell_dk_festering_strike();
     new spell_dk_ghoul_explode();
     new spell_dk_mark_of_blood();
     new spell_dk_necrosis();

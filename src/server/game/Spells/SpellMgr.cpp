@@ -2741,6 +2741,14 @@ void SpellMgr::LoadSpellInfoCorrections()
         spellInfo->ProcFlags = 0;
     });
 
+    // Festering Wound uses stacks. The client also supplies a -1 charge
+    // count and a dummy proc on unrelated hits against the victim.
+    ApplySpellFix({ 194310 }, [](SpellInfo* spellInfo)
+    {
+        spellInfo->ProcFlags = 0;
+        spellInfo->ProcCharges = 0;
+    });
+
     // Asphyxiate uses the strangulation visual with the stun mechanic.
     // Apply the normal stun handler for interrupts, immunity and overlapping stuns.
     ApplySpellFix({ 108194, 221562 }, [](SpellInfo* spellInfo)
