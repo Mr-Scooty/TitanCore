@@ -25,7 +25,6 @@
 #include "AreaTriggerAI.h"
 #include "CellImpl.h"
 #include "GridNotifiersImpl.h"
-#include "MapManager.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "Spell.h"
@@ -34,6 +33,7 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SpellScript.h"
+#include "SpellTeleportStorage.h"
 #include "Unit.h"
 #include <cmath>
 
@@ -75,7 +75,7 @@ enum MonkSpells
     SPELL_MONK_ZEN_PULSE_HEAL                           = 198487,
     SPELL_MONK_ZEN_RETURN                               = 126895,
     SPELL_MONK_ZEN_RETURN_AURA                          = 126896,
-    SPELL_MONK_ZEN_STORAGE                              = 126893
+    SPELL_MONK_ZEN_STORAGE                              = SpellTeleportStorage::StorageAura
 };
 
 // 117959 - Crackling Jade Lightning
@@ -221,17 +221,7 @@ class spell_monk_zen_pilgrimage : public SpellScript
 
     void SavePosition(SpellEffIndex /*effIndex*/)
     {
-        Unit* caster = GetCaster();
-        caster->RemoveAurasDueToSpell(SPELL_MONK_ZEN_STORAGE);
-        int32 map = caster->GetMapId();
-        int32 facing = int32(std::round(caster->GetOrientation() * 1000));
-        caster->CastCustomSpell(caster, SPELL_MONK_ZEN_STORAGE, &map, &facing, nullptr, true);
-        if (Aura* storage = caster->GetAura(SPELL_MONK_ZEN_STORAGE))
-        {
-            storage->GetEffect(EFFECT_0)->SetAmount(int32(std::round(caster->GetPositionX() * 100)));
-            storage->GetEffect(EFFECT_1)->SetAmount(int32(std::round(caster->GetPositionY() * 100)));
-            storage->GetEffect(EFFECT_2)->SetAmount(int32(std::round(caster->GetPositionZ() * 100)));
-        }
+        SpellTeleportStorage::Save(GetCaster());
     }
 
     void Register() override
@@ -280,16 +270,9 @@ class spell_monk_zen_pilgrimage_return : public SpellScript
 
     SpellCastResult CheckOrigin()
     {
-        Unit* caster = GetCaster();
-        Aura const* storage = caster->GetAura(SPELL_MONK_ZEN_STORAGE, caster->GetGUID());
-        if (!storage || !caster->HasAura(SPELL_MONK_ZEN_RETURN_AURA) ||
-            !storage->HasEffect(EFFECT_0) || !storage->HasEffect(EFFECT_1) || !storage->HasEffect(EFFECT_2))
+        if (!GetCaster()->HasAura(SPELL_MONK_ZEN_RETURN_AURA) || !SpellTeleportStorage::Load(GetCaster(), _origin))
             return SPELL_FAILED_NOT_HERE;
-
-        _origin = WorldLocation(storage->GetEffect(EFFECT_0)->GetBaseAmount(),
-            storage->GetEffect(EFFECT_0)->GetAmount() / 100.0f, storage->GetEffect(EFFECT_1)->GetAmount() / 100.0f,
-            storage->GetEffect(EFFECT_2)->GetAmount() / 100.0f, storage->GetEffect(EFFECT_1)->GetBaseAmount() / 1000.0f);
-        return MapManager::IsValidMapCoord(_origin) ? SPELL_CAST_OK : SPELL_FAILED_NOT_HERE;
+        return SPELL_CAST_OK;
     }
 
     void HandleReturn(SpellEffIndex /*effIndex*/)

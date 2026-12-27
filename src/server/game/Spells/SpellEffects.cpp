@@ -5014,26 +5014,7 @@ void Spell::EffectActivateRune(SpellEffIndex /*effIndex*/)
     // needed later
     m_runesState = m_caster->ToPlayer()->GetRunesState();
 
-    uint32 count = damage;
-    if (count == 0)
-        count = 1;
-
-    // first restore fully depleted runes
-    for (int32 j = 0; j < player->GetMaxPower(POWER_RUNES) && count > 0; ++j)
-    {
-        if (player->GetRuneCooldown(j) == player->GetRuneBaseCooldown())
-        {
-            player->SetRuneCooldown(j, 0);
-            --count;
-        }
-    }
-
-    // then the rest if we still got something left
-    for (int32 j = 0; j < player->GetMaxPower(POWER_RUNES) && count > 0; ++j)
-    {
-        player->SetRuneCooldown(j, 0);
-        --count;
-    }
+    player->RestoreRunes(damage > 0 ? uint32(damage) : 1u);
 }
 
 void Spell::EffectCreateTamedPet(SpellEffIndex /*effIndex*/)

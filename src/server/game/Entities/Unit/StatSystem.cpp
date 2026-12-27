@@ -807,6 +807,16 @@ void Player::UpdateAllRunesRegen()
     PowerTypeEntry const* runeEntry = sDB2Manager.GetPowerTypeEntry(POWER_RUNES);
 
     uint32 cooldown = GetRuneBaseCooldown();
+    if (m_runes && m_runes->BaseCooldown != cooldown)
+    {
+        // Preserve progress when haste or Runic Corruption changes in mid-recharge.
+        for (uint8 rune : m_runes->CooldownOrder)
+        {
+            uint32& remaining = m_runes->Cooldown[rune];
+            remaining = std::max(1u, uint32((uint64(remaining) * cooldown + m_runes->BaseCooldown / 2) / m_runes->BaseCooldown));
+        }
+        m_runes->BaseCooldown = cooldown;
+    }
     SetStatFloatValue(UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER + runeIndex, float(1 * IN_MILLISECONDS) / float(cooldown) - runeEntry->RegenPeace);
     SetStatFloatValue(UNIT_FIELD_POWER_REGEN_INTERRUPTED_FLAT_MODIFIER + runeIndex, float(1 * IN_MILLISECONDS) / float(cooldown) - runeEntry->RegenCombat);
 }

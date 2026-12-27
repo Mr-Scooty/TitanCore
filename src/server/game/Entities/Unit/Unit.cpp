@@ -868,8 +868,12 @@ uint32 Unit::DealDamage(Unit* victim, uint32 damage, CleanDamage const* cleanDam
     {
         TC_LOG_DEBUG("entities.unit", "DealDamageAlive");
 
-        if (victim->GetTypeId() == TYPEID_PLAYER)
-            victim->ToPlayer()->UpdateCriteria(CRITERIA_TYPE_TOTAL_DAMAGE_RECEIVED, damage);
+        if (Player* player = victim->ToPlayer())
+        {
+            player->UpdateCriteria(CRITERIA_TYPE_TOTAL_DAMAGE_RECEIVED, damage);
+            if (player->getClass() == CLASS_DEATH_KNIGHT)
+                player->RecordDamageTaken(damage);
+        }
 
         victim->ModifyHealth(-(int32)damage);
 
@@ -6409,7 +6413,20 @@ void Unit::SendEnergizeSpellLog(Unit* victim, uint32 spellID, int32 damage, int3
 
 void Unit::EnergizeBySpell(Unit* victim, uint32 spellId, int32 damage, Powers powerType)
 {
-    int32 gain = victim->ModifyPower(powerType, damage);
+    int32 gain;
+    if (powerType == POWER_RUNES && damage > 0 && victim->IsPlayer() && victim->getClass() == CLASS_DEATH_KNIGHT)
+    {
+        // Legion rune refunds use ENERGIZE. Changing the numeric power
+        // alone leaves the rune slots on cooldown and unusable.
+        Player* player = victim->ToPlayer();
+        int32 before = player->GetPower(POWER_RUNES);
+        player->RestoreRunes(uint32(damage));
+        gain = player->GetPower(POWER_RUNES) - before;
+        if (gain)
+            player->ResyncRunes();
+    }
+    else
+        gain = victim->ModifyPower(powerType, damage);
     int32 overEnergize = damage - gain;
 
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
@@ -6602,6 +6619,13 @@ uint32 Unit::SpellDamageBonusTaken(Unit* caster, SpellInfo const* spellProto, ui
         // from positive and negative SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN
         // multiplicative bonus, for example Dispersion + Shadowform (0.10*0.85=0.085)
         TakenTotalMod *= GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, spellProto->GetSchoolMask());
+
+        // School-specific vulnerabilities such as Razorice belong to the
+        // caster who applied the aura, including on weapon-based abilities.
+        TakenTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_MOD_SCHOOL_MASK_DAMAGE_FROM_CASTER, [caster, spellProto](AuraEffect const* aurEff)
+        {
+            return aurEff->GetCasterGUID() == caster->GetGUID() && (aurEff->GetMiscValue() & spellProto->GetSchoolMask());
+        });
 
         // From caster spells
         TakenTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_MOD_SPELL_DAMAGE_FROM_CASTER, [caster, spellProto](AuraEffect const* aurEff) -> bool
@@ -7409,6 +7433,13 @@ uint32 Unit::MeleeDamageBonusTaken(Unit* attacker, uint32 pdamage, WeaponAttackT
     // .. taken pct (special attacks)
     if (spellProto)
     {
+        // School-specific vulnerabilities such as Razorice belong to the
+        // caster who applied the aura, including on weapon-based abilities.
+        TakenTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_MOD_SCHOOL_MASK_DAMAGE_FROM_CASTER, [attacker, spellProto](AuraEffect const* aurEff)
+        {
+            return aurEff->GetCasterGUID() == attacker->GetGUID() && (aurEff->GetMiscValue() & spellProto->GetSchoolMask());
+        });
+
         // From caster spells
         TakenTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_MOD_SPELL_DAMAGE_FROM_CASTER, [attacker, spellProto](AuraEffect const* aurEff) -> bool
         {
@@ -10529,6 +10560,10 @@ void Unit::ApplyCastTimePercentMod(float val, bool apply)
         ApplyPercentModFloatValue(UNIT_MOD_CAST_HASTE, -val, apply);
         ApplyPercentModFloatValue(UNIT_FIELD_MOD_HASTE_REGEN, -val, apply);
     }
+
+    if (Player* player = ToPlayer())
+        if (player->getClass() == CLASS_DEATH_KNIGHT)
+            player->UpdateAllRunesRegen();
 }
 
 uint32 Unit::GetCastingTimeForBonus(SpellInfo const* spellProto, DamageEffectType damagetype, uint32 CastingTime) const

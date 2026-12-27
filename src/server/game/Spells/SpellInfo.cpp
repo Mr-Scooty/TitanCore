@@ -375,6 +375,9 @@ SpellEffectInfo::SpellEffectInfo(SpellInfo const* spellInfo, uint8 effIndex, Spe
     _spellInfo = spellInfo;
     EffectIndex = _effect ? _effect->EffectIndex : effIndex;
     Effect = _effect ? _effect->Effect : 0;
+    // SpellEffect.db2 flag 0x40 keeps the value of this effect constant
+    // while other effects of the same aura can scale with its stacks.
+    SuppressPointsStacking = _effect && (_effect->EffectAttributes & 0x40);
     ApplyAuraName = _effect ? _effect->EffectAura : 0;
     ApplyAuraPeriod = _effect ? _effect->EffectAuraPeriod : 0;
     DieSides = _effect ? _effect->EffectDieSides : 0;

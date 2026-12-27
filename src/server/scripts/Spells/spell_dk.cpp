@@ -23,15 +23,22 @@
 
 #include "ScriptMgr.h"
 #include "Containers.h"
+#include "Creature.h"
+#include "MotionMaster.h"
+#include "MovementTypedefs.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellHistory.h"
 #include "SpellMgr.h"
 #include "SpellScript.h"
+#include "SpellTeleportStorage.h"
 
 enum DeathKnightSpells
 {
+    SPELL_DK_ANTI_MAGIC_BARRIER                 = 205727,
+    SPELL_DK_ANTI_MAGIC_BARRIER_HEALTH          = 205725,
     SPELL_DK_ARMY_FLESH_BEAST_TRANSFORM         = 127533,
     SPELL_DK_ARMY_GEIST_TRANSFORM               = 127534,
     SPELL_DK_ARMY_NORTHREND_SKELETON_TRANSFORM  = 127528,
@@ -45,6 +52,7 @@ enum DeathKnightSpells
     SPELL_DK_CORPSE_EXPLOSION_TRIGGERED         = 43999,
     SPELL_DK_DEATH_AND_DECAY_DAMAGE             = 52212,
     SPELL_DK_DEATH_COIL_DAMAGE                  = 47632,
+    SPELL_DK_DARK_SUCCOR                        = 101568,
     SPELL_DK_DEATH_GRIP_DUMMY                   = 243912,
     SPELL_DK_DEATH_GRIP_JUMP                    = 49575,
     SPELL_DK_DEATH_GRIP_TAUNT                   = 51399,
@@ -60,6 +68,11 @@ enum DeathKnightSpells
     SPELL_DK_NECROSIS_EFFECT                    = 216974,
     SPELL_DK_RAISE_DEAD_SUMMON                  = 52150,
     SPELL_DK_RECENTLY_USED_DEATH_STRIKE         = 180612,
+    SPELL_DK_RED_THIRST                         = 205723,
+    SPELL_DK_RUNIC_CORRUPTION                   = 51462,
+    SPELL_DK_RUNIC_CORRUPTION_REGEN             = 51460,
+    SPELL_DK_RUNIC_EMPOWERMENT                  = 81229,
+    SPELL_DK_RUNIC_EMPOWERMENT_RUNE             = 193486,
     SPELL_DK_RUNIC_POWER_ENERGIZE               = 49088,
     SPELL_DK_RUNIC_RETURN                       = 61258,
     SPELL_DK_SLUDGE_BELCHER                     = 207313,
@@ -68,6 +81,7 @@ enum DeathKnightSpells
     SPELL_DK_TIGHTENING_GRASP_SLOW              = 143375,
     SPELL_DK_UNHOLY                             = 137007,
     SPELL_DK_UNHOLY_VIGOR                       = 196263,
+    SPELL_DK_VAMPIRIC_BLOOD                     = 55233,
     SPELL_DK_VOLATILE_SHIELDING                 = 207188,
     SPELL_DK_VOLATILE_SHIELDING_DAMAGE          = 207194
 };
@@ -137,13 +151,14 @@ class spell_dk_anti_magic_shell : public SpellScriptLoader
 
             bool Validate(SpellInfo const* /*spellInfo*/) override
             {
-                return ValidateSpellInfo({ SPELL_DK_RUNIC_POWER_ENERGIZE, SPELL_DK_VOLATILE_SHIELDING });
+                return ValidateSpellInfo({ SPELL_DK_RUNIC_POWER_ENERGIZE, SPELL_DK_VOLATILE_SHIELDING,
+                    SPELL_DK_ANTI_MAGIC_BARRIER, SPELL_DK_ANTI_MAGIC_BARRIER_HEALTH });
             }
 
             bool Load() override
             {
                 absorbPct = GetSpellInfo()->GetEffect(EFFECT_1)->CalcValue(GetCaster());
-                maxHealth = GetCaster()->GetMaxHealth();
+                maxHealth = GetUnitOwner()->GetMaxHealth();
                 absorbedAmount = 0;
                 return true;
             }
@@ -151,16 +166,32 @@ class spell_dk_anti_magic_shell : public SpellScriptLoader
             void CalculateAmount(AuraEffect const* /*aurEff*/, int32& amount, bool& /*canBeRecalculated*/)
             {
                 amount = CalculatePct(maxHealth, absorbPct);
+                if (Player* player = GetUnitOwner()->ToPlayer())
+                    AddPct(amount, player->GetRatingBonusValue(CR_VERSATILITY_DAMAGE_DONE) + player->GetTotalAuraModifier(SPELL_AURA_MOD_VERSATILITY));
+            }
+
+            void ApplyBarrier(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
+            {
+                Unit* target = GetTarget();
+                if (target->HasSpell(SPELL_DK_ANTI_MAGIC_BARRIER))
+                {
+                    int32 pct = sSpellMgr->AssertSpellInfo(SPELL_DK_ANTI_MAGIC_BARRIER)->GetEffect(EFFECT_0)->CalcValue(target);
+                    target->CastCustomSpell(SPELL_DK_ANTI_MAGIC_BARRIER_HEALTH, SPELLVALUE_BASE_POINT0,
+                        CalculatePct(maxHealth, pct), target, TRIGGERED_FULL_MASK, nullptr, aurEff);
+                }
             }
 
             void Trigger(AuraEffect* aurEff, DamageInfo& /*dmgInfo*/, uint32& absorbAmount)
             {
                 absorbedAmount += absorbAmount;
 
-                if (!GetTarget()->HasAura(SPELL_DK_VOLATILE_SHIELDING))
+                if (maxHealth && !GetTarget()->HasAura(SPELL_DK_VOLATILE_SHIELDING))
                 {
-                    int32 bp = 2 * absorbAmount * 100 / maxHealth;
-                    GetTarget()->CastCustomSpell(SPELL_DK_RUNIC_POWER_ENERGIZE, SPELLVALUE_BASE_POINT0, bp, GetTarget(), true, nullptr, aurEff);
+                    // Two Runic Power per percent absorbed. Accumulate sub-point
+                    // hits and convert to the core's tenths of a point.
+                    int32 bp = int32(uint64(absorbedAmount) * 2000 / maxHealth) - int32(uint64(absorbedAmount - absorbAmount) * 2000 / maxHealth);
+                    if (bp)
+                        GetTarget()->CastCustomSpell(SPELL_DK_RUNIC_POWER_ENERGIZE, SPELLVALUE_BASE_POINT0, bp, GetTarget(), true, nullptr, aurEff);
                 }
             }
 
@@ -176,6 +207,7 @@ class spell_dk_anti_magic_shell : public SpellScriptLoader
             void Register() override
             {
                 DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_dk_anti_magic_shell_AuraScript::CalculateAmount, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB);
+                AfterEffectApply += AuraEffectApplyFn(spell_dk_anti_magic_shell_AuraScript::ApplyBarrier, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB, AURA_EFFECT_HANDLE_REAL);
                 AfterEffectAbsorb += AuraEffectAbsorbFn(spell_dk_anti_magic_shell_AuraScript::Trigger, EFFECT_0);
                 AfterEffectRemove += AuraEffectRemoveFn(spell_dk_anti_magic_shell_AuraScript::HandleEffectRemove, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB, AURA_EFFECT_HANDLE_REAL);
             }
@@ -448,6 +480,11 @@ class spell_dk_death_gate : public SpellScriptLoader
         {
             PrepareSpellScript(spell_dk_death_gate_SpellScript);
 
+            bool Validate(SpellInfo const* /*spellInfo*/) override
+            {
+                return ValidateSpellInfo({ SpellTeleportStorage::StorageAura, 53822 });
+            }
+
             SpellCastResult CheckClass()
             {
                 if (GetCaster()->getClass() != CLASS_DEATH_KNIGHT)
@@ -462,8 +499,28 @@ class spell_dk_death_gate : public SpellScriptLoader
             void HandleScript(SpellEffIndex effIndex)
             {
                 PreventHitDefaultEffect(effIndex);
-                if (Unit* target = GetHitUnit())
-                    target->CastSpell(target, GetEffectValue(), false);
+                Player* player = GetHitPlayer();
+                if (!player || player->getClass() != CLASS_DEATH_KNIGHT)
+                    return;
+
+                // Acherus in the Eastern Plaguelands and its phased copy in
+                // the Scarlet Enclave are on different maps.
+                if (player->GetMapId() == 0 && player->GetAreaId() == 4281)
+                {
+                    WorldLocation origin;
+                    if (SpellTeleportStorage::Load(player, origin) && origin.GetMapId() != 609)
+                    {
+                        if (player->TeleportTo(origin, TELE_TO_SPELL))
+                            player->RemoveAurasDueToSpell(SpellTeleportStorage::StorageAura);
+                        return;
+                    }
+                }
+                else if (player->GetMapId() != 609 && !player->GetTransport() && !player->GetVehicle() && !player->GetMap()->Instanceable())
+                    SpellTeleportStorage::Save(player);
+                else
+                    player->RemoveAurasDueToSpell(SpellTeleportStorage::StorageAura);
+
+                player->CastSpell(player, GetEffectValue(), true);
             }
 
             void Register() override
@@ -512,10 +569,13 @@ class spell_dk_death_grip_initial : public SpellScriptLoader
 
             void HandleDummy(SpellEffIndex /*effIndex*/)
             {
-                GetCaster()->CastSpell(GetHitUnit(), SPELL_DK_DEATH_GRIP_DUMMY, true);
-                GetHitUnit()->CastSpell(GetCaster(), SPELL_DK_DEATH_GRIP_JUMP, true);
+                Unit* victim = GetHitUnit();
+                if (!victim)
+                    return;
+                GetCaster()->CastSpell(victim, SPELL_DK_DEATH_GRIP_DUMMY, true);
+                victim->CastSpell(GetCaster(), SPELL_DK_DEATH_GRIP_JUMP, true);
                 if (GetCaster()->HasAura(SPELL_DK_BLOOD))
-                    GetCaster()->CastSpell(GetHitUnit(), SPELL_DK_DEATH_GRIP_TAUNT, true);
+                    GetCaster()->CastSpell(victim, SPELL_DK_DEATH_GRIP_TAUNT, true);
             }
 
             void Register() override
@@ -529,6 +589,34 @@ class spell_dk_death_grip_initial : public SpellScriptLoader
         {
             return new spell_dk_death_grip_initial_SpellScript();
         }
+};
+
+// 49575 - The victim casts the jump. Effect 213 uses the horizontal
+// speed from the effect, unlike the legacy jump handler.
+class spell_dk_death_grip_jump : public SpellScript
+{
+    PrepareSpellScript(spell_dk_death_grip_jump);
+
+    void Jump(SpellEffIndex index)
+    {
+        Unit* victim = GetCaster();
+        WorldLocation const* dest = GetExplTargetDest();
+        if (!dest || victim->IsInFlight() || victim->GetVehicle() || victim->HasUnitState(UNIT_STATE_ROOT))
+            return;
+        if (Creature* creature = victim->ToCreature())
+            if (creature->isWorldBoss() || creature->IsDungeonBoss())
+                return;
+
+        float distance = victim->GetExactDist2d(dest);
+        float speed = GetSpellInfo()->GetEffect(index)->Amplitude;
+        if (distance >= 0.1f && speed > 0.0f)
+            victim->GetMotionMaster()->MoveJump(*dest, speed, 0.5f * Movement::gravity * distance / speed);
+    }
+
+    void Register() override
+    {
+        OnEffectLaunch += SpellEffectFn(spell_dk_death_grip_jump::Jump, EFFECT_0, SPELL_EFFECT_213);
+    }
 };
 
 // 48743 - Death Pact
@@ -573,6 +661,7 @@ class spell_dk_death_strike : public SpellScriptLoader
             {
                 return ValidateSpellInfo(
                 {
+                    SPELL_DK_DARK_SUCCOR,
                     SPELL_DK_DEATH_STRIKE_HEAL,
                     SPELL_DK_BLOOD_SHIELD_MASTERY,
                     SPELL_DK_BLOOD_SHIELD_ABSORB,
@@ -585,8 +674,20 @@ class spell_dk_death_strike : public SpellScriptLoader
             void HandleHeal(SpellEffIndex /*effIndex*/)
             {
                 Unit* caster = GetCaster();
-                //TODO: heal = std::min(10% health, 20% of all damage taken in last 5 seconds)
-                int32 heal = CalculatePct(caster->GetMaxHealth(), GetSpellInfo()->GetEffect(EFFECT_4)->CalcValue());
+                int32 heal = CalculatePct(caster->GetMaxHealth(), GetSpellInfo()->GetEffect(EFFECT_4)->CalcValue(caster));
+                if (Player* player = caster->ToPlayer())
+                {
+                    uint32 window = GetSpellInfo()->GetEffect(EFFECT_3)->CalcValue(player) * IN_MILLISECONDS;
+                    uint64 recent = player->GetRecentDamageTaken(window);
+                    heal = std::max(heal, int32(CalculatePct(recent, GetSpellInfo()->GetEffect(EFFECT_2)->CalcValue(player))));
+                }
+                // 45470 is a fixed heal without a damage class. It bypasses
+                // the ordinary spell-damage modifier and charge handling.
+                if (AuraEffect const* succor = caster->GetAuraEffect(SPELL_DK_DARK_SUCCOR, EFFECT_0))
+                {
+                    AddPct(heal, succor->GetAmount());
+                    caster->RemoveAurasDueToSpell(SPELL_DK_DARK_SUCCOR);
+                }
                 caster->CastCustomSpell(SPELL_DK_DEATH_STRIKE_HEAL, SPELLVALUE_BASE_POINT0, heal, caster, true);
 
                 if (AuraEffect const* aurEff = caster->GetAuraEffect(SPELL_DK_BLOOD_SHIELD_MASTERY, EFFECT_0))
@@ -947,6 +1048,61 @@ class spell_dk_unholy_blight : public SpellScriptLoader
         }
 };
 
+// 49143, 49998, 47541, 206940 - use the cost after spell modifiers exactly once
+// per cast, even when a strike deals damage with both weapons.
+class spell_dk_runic_power_spent : public SpellScript
+{
+    PrepareSpellScript(spell_dk_runic_power_spent);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_DK_RUNIC_EMPOWERMENT, SPELL_DK_RUNIC_EMPOWERMENT_RUNE,
+            SPELL_DK_RUNIC_CORRUPTION, SPELL_DK_RUNIC_CORRUPTION_REGEN, SPELL_DK_RED_THIRST, SPELL_DK_VAMPIRIC_BLOOD });
+    }
+
+    void AfterSpend()
+    {
+        Player* player = GetCaster()->ToPlayer();
+        if (!player)
+            return;
+
+        int32 cost = 0;
+        for (SpellPowerCost const& power : GetSpell()->GetPowerCost())
+            if (power.Power == POWER_RUNIC_POWER && power.Amount > 0)
+                cost += power.Amount;
+        if (!cost)
+            return;
+
+        if (AuraEffect const* empowerment = player->GetAuraEffect(SPELL_DK_RUNIC_EMPOWERMENT, EFFECT_0))
+            if (roll_chance_f(empowerment->GetAmount() * cost / 100.0f))
+                player->CastSpell(player, SPELL_DK_RUNIC_EMPOWERMENT_RUNE, true);
+
+        if (AuraEffect const* corruption = player->GetAuraEffect(SPELL_DK_RUNIC_CORRUPTION, EFFECT_1))
+            if (roll_chance_f(corruption->GetAmount() * cost / 1000.0f))
+            {
+                int32 duration = int32(sSpellMgr->AssertSpellInfo(SPELL_DK_RUNIC_CORRUPTION_REGEN)->GetDuration() *
+                    player->GetFloatValue(UNIT_FIELD_MOD_HASTE_REGEN));
+                if (Aura* regen = player->GetAura(SPELL_DK_RUNIC_CORRUPTION_REGEN))
+                    regen->SetDuration(regen->GetDuration() + duration);
+                else if (Aura* buff = player->AddAura(SPELL_DK_RUNIC_CORRUPTION_REGEN, player))
+                    buff->SetDuration(duration);
+            }
+
+        if (player->HasSpell(SPELL_DK_RED_THIRST))
+        {
+            SpellInfo const* talent = sSpellMgr->AssertSpellInfo(SPELL_DK_RED_THIRST);
+            int32 per = talent->GetEffect(EFFECT_1)->CalcValue(player);
+            if (per > 0)
+                player->GetSpellHistory()->ModifyCooldown(SPELL_DK_VAMPIRIC_BLOOD, -100 * cost * talent->GetEffect(EFFECT_0)->CalcValue(player) / per);
+        }
+    }
+
+    void Register() override
+    {
+        AfterCast += SpellCastFn(spell_dk_runic_power_spent::AfterSpend);
+    }
+};
+
 // 55233 - Vampiric Blood
 class spell_dk_vampiric_blood : public SpellScriptLoader
 {
@@ -985,6 +1141,8 @@ void AddSC_deathknight_spell_scripts()
     new spell_dk_death_coil();
     new spell_dk_death_gate();
     new spell_dk_death_grip_initial();
+    RegisterSpellScript(spell_dk_death_grip_jump);
+    RegisterSpellScript(spell_dk_runic_power_spent);
     new spell_dk_death_pact();
     new spell_dk_death_strike();
     new spell_dk_festering_strike();

@@ -597,6 +597,10 @@ bool Player::Create(ObjectGuid::LowType guidlow, WorldPackets::Character::Charac
     UpdateMaxHealth();                                      // Update max Health (for add bonus from stamina)
     SetFullHealth();
     SetFullPower(POWER_MANA);
+    // InitRunes creates the ready slots before InitStatsForLevel sets
+    // their maximum. Save a new Death Knight with all six available.
+    if (m_runes)
+        SetFullPower(POWER_RUNES);
 
     // original spells
     LearnDefaultSkills();
@@ -1379,6 +1383,8 @@ void Player::setDeathState(DeathState s)
             TC_LOG_ERROR("entities.player", "Player::setDeathState: Attempted to kill a dead player '%s' (%s)", GetName().c_str(), GetGUID().ToString().c_str());
             return;
         }
+
+        _recentDamageTaken.clear();
 
         // drunken state is cleared on death
         SetDrunkValue(0);
@@ -5121,8 +5127,6 @@ void Player::UpdateRating(CombatRating cr)
                     ApplyAttackTimePercentMod(OFF_ATTACK, oldVal, false);
                     ApplyAttackTimePercentMod(BASE_ATTACK, newVal, true);
                     ApplyAttackTimePercentMod(OFF_ATTACK, newVal, true);
-                    if (getClass() == CLASS_DEATH_KNIGHT)
-                        UpdateAllRunesRegen();
                     break;
                 case CR_HASTE_RANGED:
                     ApplyAttackTimePercentMod(RANGED_ATTACK, oldVal, false);
@@ -25639,24 +25643,12 @@ uint8 Player::GetRunesState() const
 
 uint32 Player::GetRuneBaseCooldown() const
 {
-    float cooldown = RUNE_BASE_COOLDOWN;
-
-    AuraEffectList const& regenAura = GetAuraEffectsByType(SPELL_AURA_MOD_POWER_REGEN_PERCENT);
-    for (AuraEffectList::const_iterator i = regenAura.begin();i != regenAura.end(); ++i)
-        if ((*i)->GetMiscValue() == POWER_RUNES)
-            cooldown *= 1.0f - (*i)->GetAmount() / 100.0f;
-
-    // Runes cooldown are now affected by player's haste from equipment ...
-    float hastePct = GetRatingBonusValue(CR_HASTE_MELEE);
-
-    // ... and some auras.
-    hastePct += GetTotalAuraModifier(SPELL_AURA_MOD_MELEE_HASTE);
-    hastePct += GetTotalAuraModifier(SPELL_AURA_MOD_MELEE_HASTE_2);
-    hastePct += GetTotalAuraModifier(SPELL_AURA_MOD_MELEE_HASTE_3);
-
-    cooldown *=  1.0f - (hastePct / 100.0f);
-
-    return cooldown;
+    // Rune regeneration is a rate. Runic Corruption doubles it, so a
+    // ten-second rune takes five seconds before applying haste.
+    float haste = GetFloatValue(UNIT_FIELD_MOD_HASTE_REGEN);
+    float rate = GetTotalAuraMultiplierByMiscValue(SPELL_AURA_MOD_POWER_REGEN_PERCENT, POWER_RUNES);
+    float cooldown = RUNE_BASE_COOLDOWN * (haste > 0.0f ? haste : 1.0f) / std::max(rate, 0.01f);
+    return uint32(std::max(1L, std::lround(cooldown)));
 }
 
 void Player::SetRuneCooldown(uint8 index, uint32 cooldown)
@@ -25666,6 +25658,41 @@ void Player::SetRuneCooldown(uint8 index, uint32 cooldown)
     int32 activeRunes = std::count(std::begin(m_runes->Cooldown), &m_runes->Cooldown[std::min(GetMaxPower(POWER_RUNES), MAX_RUNES)], 0);
     if (activeRunes != GetPower(POWER_RUNES))
         SetPower(POWER_RUNES, activeRunes);
+}
+
+void Player::RestoreRunes(uint32 count)
+{
+    if (!m_runes)
+        return;
+
+    while (count && !m_runes->CooldownOrder.empty())
+    {
+        // Only the first three runes recharge together. Restore queued
+        // runes first, then a recharging rune. Ready runes cost no refund.
+        size_t index = m_runes->CooldownOrder.size() > MAX_RECHARGING_RUNES ? MAX_RECHARGING_RUNES : 0;
+        SetRuneCooldown(m_runes->CooldownOrder[index], 0);
+        --count;
+    }
+}
+
+// Death Strike measures health actually lost in the preceding five seconds.
+// Use the player's event clock for both damage and healing.
+void Player::RecordDamageTaken(uint32 damage)
+{
+    uint64 now = m_Events.CalculateTime(0);
+    auto first = std::find_if(_recentDamageTaken.begin(), _recentDamageTaken.end(),
+        [now](auto const& hit) { return now - hit.first < 5 * IN_MILLISECONDS; });
+    _recentDamageTaken.erase(_recentDamageTaken.begin(), first);
+    _recentDamageTaken.emplace_back(now, damage);
+}
+
+uint64 Player::GetRecentDamageTaken(uint32 milliseconds) const
+{
+    uint64 now = m_Events.CalculateTime(0);
+    uint64 damage = 0;
+    for (auto itr = _recentDamageTaken.rbegin(); itr != _recentDamageTaken.rend() && now - itr->first < milliseconds; ++itr)
+        damage += itr->second;
+    return damage;
 }
 
 void Runes::SetRuneState(uint8 index, bool set /*= true*/)

@@ -353,7 +353,8 @@ enum RuneCooldowns
 struct Runes
 {
     std::deque<uint8> CooldownOrder;
-    uint32 Cooldown[MAX_RUNES];
+    uint32 Cooldown[MAX_RUNES] = {};
+    uint32 BaseCooldown = RUNE_BASE_COOLDOWN;
     uint8 RuneState;                                        // mask of available runes
 
     void SetRuneState(uint8 index, bool set = true);
@@ -2306,8 +2307,11 @@ class TC_GAME_API Player : public Unit, public GridObject<Player>
         uint32 GetRuneCooldown(uint8 index) const { return m_runes->Cooldown[index]; }
         uint32 GetRuneBaseCooldown() const;
         void SetRuneCooldown(uint8 index, uint32 cooldown);
+        void RestoreRunes(uint32 count);
         void ResyncRunes() const;
         void InitRunes();
+        void RecordDamageTaken(uint32 damage);
+        uint64 GetRecentDamageTaken(uint32 milliseconds) const;
 
         void SendRespondInspectAchievements(Player* player) const;
         uint32 GetAchievementPoints() const;
@@ -2635,6 +2639,7 @@ class TC_GAME_API Player : public Unit, public GridObject<Player>
 
         DeclinedName *m_declinedname;
         Runes *m_runes;
+        std::vector<std::pair<uint64, uint32>> _recentDamageTaken;
         EquipmentSetContainer _equipmentSets;
 
         bool CanAlwaysSee(WorldObject const* obj) const override;
