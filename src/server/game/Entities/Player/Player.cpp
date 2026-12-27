@@ -14886,6 +14886,11 @@ bool Player::CanCompleteQuest(uint32 quest_id)
 
         if (q_status.Status == QUEST_STATUS_INCOMPLETE)
         {
+            // Legacy event quests with no objective rows would otherwise
+            // complete as soon as they entered the log.
+            if (qInfo->HasSpecialFlag(QUEST_SPECIAL_FLAGS_EVENT_ONLY) && qInfo->GetObjectives().empty())
+                return false;
+
             for (QuestObjective const& obj : qInfo->GetObjectives())
             {
                 if (!(obj.Flags & QUEST_OBJECTIVE_FLAG_OPTIONAL) && !(obj.Flags & QUEST_OBJECTIVE_FLAG_PART_OF_PROGRESS_BAR))
@@ -16490,6 +16495,14 @@ void Player::AreaExploredOrEventHappens(uint32 questId)
         uint16 log_slot = FindQuestSlot(questId);
         if (log_slot < MAX_QUEST_LOG_SIZE)
         {
+            Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+            if (quest && quest->HasSpecialFlag(QUEST_SPECIAL_FLAGS_EVENT_ONLY) && quest->GetObjectives().empty())
+            {
+                if (GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE)
+                    CompleteQuest(questId);
+                return;
+            }
+
             TC_LOG_ERROR("entities.player.quest", "Player::AreaExploredOrEventHappens:Deprecated function called for quest %u", questId);
             /** @todo
             This function was previously used for area triggers but now those are a part of quest objective system

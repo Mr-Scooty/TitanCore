@@ -2218,7 +2218,14 @@ class spell_q12619_emblazon_runeblade : public SpellScriptLoader
             {
                 PreventDefaultAction();
                 if (Unit* caster = GetCaster())
+                {
+                    // The last tick consumes the item which started the
+                    // channel. Finish first so losing it is not an interrupt.
+                    if (caster->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&
+                        caster->GetCurrentSpell(CURRENT_CHANNELED_SPELL) == caster->FindCurrentSpellBySpellId(GetId()))
+                        caster->FinishSpell(CURRENT_CHANNELED_SPELL);
                     caster->CastSpell(caster, GetSpellInfo()->GetEffect(aurEff->GetEffIndex())->TriggerSpell, true, NULL, aurEff);
+                }
             }
 
             void Register() override
@@ -2245,7 +2252,9 @@ class spell_q12619_emblazon_runeblade_effect : public SpellScriptLoader
 
             void HandleScript(SpellEffIndex /*effIndex*/)
             {
-                GetCaster()->CastSpell(GetCaster(), uint32(GetEffectValue()), false);
+                // The creation spell must still consume the Battle-Worn Sword.
+                GetCaster()->CastSpell(GetCaster(), uint32(GetEffectValue()),
+                    TriggerCastFlags(TRIGGERED_FULL_MASK & ~TRIGGERED_IGNORE_POWER_AND_REAGENT_COST));
             }
 
             void Register() override
