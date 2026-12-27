@@ -2,7 +2,7 @@
 
 The spell list comes from the client's `SkillLineAbility` (Monk 829, automatic acquisition), `SpecializationSpells` (268, 269 and 270), `SpellLevels` and `Talent` (tier 0). The server learns these through its existing level and specialization code. The world updates bind scripts to the spells the client already knows.
 
-Use the rebuilt server and world updates `2026_12_27_00_world.sql` through `2026_12_27_03_world.sql` together. Start a fresh character or log back in after updating. Level 10 is the first opportunity to switch out of the initial Windwalker specialization.
+Use the rebuilt server with all branch updates applied in order. The Monk scripts use world updates `2026_12_27_00_world.sql` through `2026_12_27_03_world.sql`. Start a fresh character or log back in after updating. Level 10 is the first opportunity to switch out of the initial Windwalker specialization. For the neutral Pandaren route, see [The Wandering Isle](Wandering-Isle.md).
 
 ## Leveling checklist
 

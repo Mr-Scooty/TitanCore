@@ -121,3 +121,23 @@ WITH bindings (spell_id, script) AS
 SELECT b.spell_id, b.script AS missing_script
 FROM bindings b LEFT JOIN spell_script_names s ON s.spell_id=b.spell_id AND s.ScriptName=b.script
 WHERE s.spell_id IS NULL;
+
+-- Restrict stored player lists to the four actors who address the player.
+WITH listeners (sender, source_type, recipient) AS
+(
+    SELECT 60248, 0, 60245
+    UNION ALL SELECT 60248, 0, 60253
+    UNION ALL SELECT 5998603, 9, 60042
+    UNION ALL SELECT 5998603, 9, 55943
+)
+SELECT l.sender, l.recipient, 'missing SmartAI listener' AS issue
+FROM listeners l
+LEFT JOIN creature_template t ON t.entry=l.recipient AND t.AIName='SmartAI'
+LEFT JOIN smart_scripts s ON s.entryorguid=l.sender AND s.source_type=l.source_type
+    AND s.action_type=100 AND s.action_param1=1 AND s.target_type=11 AND s.target_param1=l.recipient
+WHERE t.entry IS NULL OR s.entryorguid IS NULL
+UNION ALL
+SELECT s.entryorguid, s.target_param1, 'unrestricted target list'
+FROM smart_scripts s
+WHERE (s.entryorguid,s.source_type) IN ((7750,2),(60248,0),(5998603,9))
+    AND s.action_type=100 AND s.target_type=11 AND s.target_param1=0;
