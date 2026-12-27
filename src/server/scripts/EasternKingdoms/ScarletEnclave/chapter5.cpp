@@ -20,7 +20,9 @@
 #include "Map.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
+#include "PhasingHandler.h"
 #include "Player.h"
+#include "QuestDef.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "ScriptSystem.h"
@@ -977,9 +979,127 @@ struct npc_the_lich_king_tirion_dawn : public ScriptedAI
 };
 }
 
+// The Battle For The Ebon Hold. The four knights guard the upper
+// teleporter. They help a knight who brings the Scourge back to them.
+struct npc_acherus_defender : public ScriptedAI
+{
+    explicit npc_acherus_defender(Creature* creature) : ScriptedAI(creature)
+    {
+        me->SetReactState(REACT_DEFENSIVE);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (me->HasFlag(UNIT_FIELD_FLAGS_2, UNIT_FLAG2_FEIGN_DEATH))
+            return;
+
+        if (UpdateVictim())
+        {
+            DoMeleeAttackIfReady();
+            return;
+        }
+
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        _timer = IN_MILLISECONDS;
+        // Patchwerk, abominations, necromancers and val'kyr, in that order.
+        for (uint32 entry : { 31099, 31098, 31096, 31095 })
+        {
+            Creature* enemy = me->FindNearestCreature(entry, 20.0f);
+            if (!enemy || !enemy->GetVictim() || !me->IsValidAttackTarget(enemy) || !me->IsWithinLOSInMap(enemy))
+                continue;
+
+            Player* player = enemy->GetVictim()->GetCharmerOrOwnerPlayerOrPlayerItself();
+            if (player && player->GetQuestStatus(13166) == QUEST_STATUS_INCOMPLETE)
+            {
+                AttackStart(enemy);
+                return;
+            }
+        }
+    }
+
+private:
+    uint32 _timer = 0;
+};
+
+// Where Kings Walk and Saurfang's Blessing. One proclamation suffices
+// when several knights deliver their letters together.
+struct npc_ebon_blade_reception : public ScriptedAI
+{
+    explicit npc_ebon_blade_reception(Creature* creature) : ScriptedAI(creature)
+    {
+        // Return to Orgrimmar forces an unfriendly reaction with faction 76.
+        // Saurfang has to accept the letter before that aura can be removed.
+        if (me->GetEntry() == 14720 && me->GetMapId() == 1 && me->GetPhaseShift().HasPhase(177))
+            me->setFaction(35);
+    }
+
+    void sQuestReward(Player* player, Quest const* quest, uint32 /*option*/) override
+    {
+        switch (quest->GetQuestId())
+        {
+            case 13188:
+                if (!_nextLine)
+                {
+                    me->Yell(31675);
+                    _nextLine = 31676;
+                    _timer = 4000;
+                }
+                break;
+            case 13189:
+                // Rewarding the quest suppresses the phase_area rule.
+                // Keep Saurfang in view for his speech. Leaving the room
+                // rebuilds the player's phases from the new area.
+                if (player->GetAreaId() == 5356 && !player->GetPhaseShift().HasPhase(177))
+                    PhasingHandler::AddPhase(player, 177, true);
+                if (!_nextLine)
+                {
+                    // 31687 is the old Warchief's introduction.
+                    me->Yell(31688);
+                    _nextLine = 31689;
+                    _timer = 8000;
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!_nextLine)
+            return;
+
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        me->Yell(_nextLine);
+        if (_nextLine == 31678 || _nextLine == 31690)
+            _nextLine = 0;
+        else
+        {
+            ++_nextLine;
+            _timer = 8000;
+        }
+    }
+
+private:
+    uint32 _nextLine = 0;
+    uint32 _timer = 0;
+};
+
 void AddSC_the_scarlet_enclave_c5()
 {
     using namespace LightOfDawn;
     new npc_highlord_darion_mograine();
     RegisterCreatureAI(npc_the_lich_king_tirion_dawn);
+    RegisterCreatureAI(npc_acherus_defender);
+    RegisterCreatureAI(npc_ebon_blade_reception);
 }
