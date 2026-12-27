@@ -123,7 +123,6 @@ class spell_meditation_timer_bar : public AuraScript
                 target->CastSpell(GetTarget(), SPELL_CAVE_OF_SCROLLS_CREDIT, true);
                 target->CastSpell(GetTarget(), SPELL_CAVE_OF_SCROLLS_COMP_TIMER_AURA, true);
                 target->RemoveAura(GetId());
-                target->ClearInCombat();
             }
         }
     }
@@ -952,6 +951,7 @@ class spell_aysa_congrats_trigger_aura : public AuraScript
 
 enum TempleOfFiveDawnsNPCs
 {
+    QUEST_MORNING_BREEZE_VILLAGE = 29776,
     NPC_ZHAOREN = 64554
 };
 
@@ -962,18 +962,12 @@ public:
 
     bool OnTrigger(Player* player, AreaTriggerEntry const* /*areaTrigger*/, bool entered) override
     {
-        if (player->IsAlive())
-        {
-            if (entered)
-            {
-                Position const pos = { 750.5781f, 4262.676f, 323.0713f, 5.042483f };
+        if (!entered || !player->IsAlive() || player->GetQuestStatus(QUEST_MORNING_BREEZE_VILLAGE) != QUEST_STATUS_COMPLETE)
+            return false;
 
-                player->SummonCreature(NPC_ZHAOREN, pos, TEMPSUMMON_MANUAL_DESPAWN);
-
-                return true;
-            }
-        }
-        return false;
+        Position const pos = { 750.5781f, 4262.676f, 323.0713f, 5.042483f };
+        player->SummonCreature(NPC_ZHAOREN, pos, TEMPSUMMON_TIMED_DESPAWN, 90000, 0, true);
+        return true;
     }
 };
 
@@ -2284,6 +2278,9 @@ class spell_pandaren_faction_choice : public SpellScript
 enum WanderingIsleDeparture
 {
     MAP_WANDERING_ISLE        = 860,
+    QUEST_DAFENG              = 29785,
+    QUEST_WORTHY_OF_PASSING   = 29787,
+    QUEST_PASSING_WISDOM      = 29790,
     QUEST_A_NEW_FATE          = 31450,
     QUEST_JOINING_ALLIANCE    = 30987,
     QUEST_JOINING_HORDE       = 31012,
@@ -2293,6 +2290,17 @@ enum WanderingIsleDeparture
     NPC_JI_ORGRIMMAR          = 62081,
     NPC_GARROSH_ESCORT        = 62087,
     NPC_FACTION_CHOICE        = 64592,
+    NPC_AYSA_WIND_CHAMBER     = 55744,
+    NPC_SHANG_WISDOM          = 56686,
+    NPC_AYSA_SHIP             = 60729,
+    NPC_JI_SHIP               = 60741,
+    NPC_GARROSH_IN_HOLD       = 39605,
+    SPELL_AYSA_WIND_CHAMBER   = 104571,
+    SPELL_AYSA_WIND_MIDDLE    = 104612,
+    SPELL_AYSA_WIND_REAR      = 104615,
+    SPELL_SUMMON_SHANG_WISDOM = 106623,
+    SPELL_SUMMON_AYSA_SHIP    = 117497,
+    SPELL_SUMMON_GARROSH      = 120753,
     SPELL_FACTION_LEAD_IN     = 126162,
     SPELL_SUMMON_JI_ORGRIMMAR = 120749,
     SPELL_CHOOSE_ALLIANCE     = 113244,
@@ -2332,15 +2340,18 @@ static void RecoverIsleBalloon(Player* player, bool login)
         return;
 
     QuestStatus status = player->GetQuestStatus(QUEST_SUFFERING_OF_SHEN_ZIN_SU);
-    if (status == QUEST_STATUS_INCOMPLETE)
+    if (status == QUEST_STATUS_INCOMPLETE || (!login && status == QUEST_STATUS_NONE))
     {
-        QuestObjective const* boarding = sObjectMgr->GetQuestObjective(OBJECTIVE_BOARD_BALLOON);
-        if (!boarding || (!player->IsQuestObjectiveComplete(*boarding) && !player->HasAura(SPELL_ISLE_BALLOON_RIDE)))
-            return;
-
         // The first objective hides the launch site. The old balloon must
         // not be able to grant the second objective without its passenger.
-        player->SetQuestObjectiveData(*boarding, 0);
+        if (status == QUEST_STATUS_INCOMPLETE)
+        {
+            QuestObjective const* boarding = sObjectMgr->GetQuestObjective(OBJECTIVE_BOARD_BALLOON);
+            if (!boarding || (!player->IsQuestObjectiveComplete(*boarding) && !player->HasAura(SPELL_ISLE_BALLOON_RIDE)))
+                return;
+
+            player->SetQuestObjectiveData(*boarding, 0);
+        }
         DismissIsleSummons(player, NPC_FLYING_BALLOON);
         DismissIsleSummons(player, NPC_AYSA_ON_BALLOON);
         player->RemoveAura(SPELL_ISLE_BALLOON_RIDE);
@@ -2396,6 +2407,47 @@ class spell_isle_balloon_ride : public AuraScript
     void Register() override
     {
         AfterEffectRemove += AuraEffectRemoveFn(spell_isle_balloon_ride::OnRemove, EFFECT_1, SPELL_AURA_MOD_INVISIBILITY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+class q_wandering_isle_escort : public QuestScript
+{
+public:
+    q_wandering_isle_escort() : QuestScript("q_wandering_isle_escort") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* quest, QuestStatus /*oldStatus*/, QuestStatus status) override
+    {
+        if (status != QUEST_STATUS_NONE && status != QUEST_STATUS_COMPLETE)
+            return;
+
+        switch (quest->GetQuestId())
+        {
+            case QUEST_DAFENG:
+                DismissIsleSummons(player, NPC_AYSA_WIND_CHAMBER);
+                player->RemoveAura(SPELL_AYSA_WIND_CHAMBER);
+                player->RemoveAura(SPELL_AYSA_WIND_MIDDLE);
+                player->RemoveAura(SPELL_AYSA_WIND_REAR);
+                break;
+            case QUEST_PASSING_WISDOM:
+                if (status == QUEST_STATUS_NONE)
+                    DismissIsleSummons(player, NPC_SHANG_WISDOM);
+                player->RemoveAura(SPELL_SUMMON_SHANG_WISDOM);
+                break;
+            case QUEST_SUFFERING_OF_SHEN_ZIN_SU:
+                if (status == QUEST_STATUS_NONE && player->GetVehicleBase() && player->GetVehicleBase()->GetEntry() == NPC_FLYING_BALLOON)
+                    player->ExitVehicle();
+                break;
+            case QUEST_RISKING_IT_ALL:
+                if (status == QUEST_STATUS_NONE)
+                {
+                    DismissIsleSummons(player, NPC_AYSA_SHIP);
+                    DismissIsleSummons(player, NPC_JI_SHIP);
+                    // Summoning Aysa removes See Quest Invis 11. Restore the
+                    // area's aura so the quest giver can be seen again.
+                    player->UpdateAreaDependentAuras(player->GetAreaId());
+                }
+                break;
+        }
     }
 };
 
@@ -2613,10 +2665,35 @@ public:
 
     void OnLogin(Player* player, bool /*firstLogin*/) override
     {
+        if (player->getRace() == RACE_PANDAREN_HORDE && player->GetQuestStatus(QUEST_THE_HORDE_WAY) == QUEST_STATUS_INCOMPLETE &&
+            player->FindNearestCreature(NPC_GARROSH_IN_HOLD, 100.0f))
+            player->CastSpell(player, SPELL_SUMMON_GARROSH, true);
+
         if (player->GetMapId() != MAP_WANDERING_ISLE)
             return;
 
         RecoverIsleBalloon(player, true);
+
+        // The scene actors are temporary. Start an interrupted scene at
+        // its original location and keep any already earned credit.
+        if (player->GetQuestStatus(QUEST_DAFENG) == QUEST_STATUS_INCOMPLETE)
+        {
+            player->RemoveAura(SPELL_AYSA_WIND_CHAMBER);
+            player->RemoveAura(SPELL_AYSA_WIND_MIDDLE);
+            player->RemoveAura(SPELL_AYSA_WIND_REAR);
+        }
+        if (player->GetQuestStatus(QUEST_WORTHY_OF_PASSING) == QUEST_STATUS_INCOMPLETE)
+            player->CastSpell(player, SPELL_MASTER_SHANG_ESCORT, true);
+        else if (player->HasAura(SPELL_MASTER_SHANG_ESCORT))
+        {
+            player->RemoveAura(SPELL_MASTER_SHANG_ESCORT);
+            PhasingHandler::OnConditionChange(player);
+        }
+        if (player->GetQuestStatus(QUEST_PASSING_WISDOM) == QUEST_STATUS_INCOMPLETE)
+            player->CastSpell(player, SPELL_SUMMON_SHANG_WISDOM, true);
+        if (player->GetQuestStatus(QUEST_RISKING_IT_ALL) == QUEST_STATUS_INCOMPLETE &&
+            player->FindNearestCreature(NPC_AYSA_CLOUDSINGER_VORDRAKA, 100.0f))
+            player->CastSpell(player, SPELL_SUMMON_AYSA_SHIP, true);
 
         // A disconnect between the saved choice and the end of the movie
         // can leave a faction character on the island without an exit.
@@ -2627,6 +2704,37 @@ public:
             player->RemoveAura(SPELL_ALLIANCE_MOVIE);
             player->RemoveAura(SPELL_HORDE_MOVIE);
             FinishWanderingIsleDeparture(player);
+        }
+    }
+
+    void OnLogout(Player* player) override
+    {
+        if (!player->IsInWorld())
+            return;
+
+        if (player->GetMapId() == MAP_WANDERING_ISLE)
+        {
+            if (player->HasAura(SPELL_AYSA_WIND_CHAMBER))
+                DismissIsleSummons(player, NPC_AYSA_WIND_CHAMBER);
+            if (player->HasAura(SPELL_MASTER_SHANG_ESCORT))
+                DismissIsleSummons(player, NPC_MASTER_SHANG_ESCORT);
+            if (player->HasAura(SPELL_SUMMON_SHANG_WISDOM))
+                DismissIsleSummons(player, NPC_SHANG_WISDOM);
+            if (player->GetQuestStatus(QUEST_RISKING_IT_ALL) == QUEST_STATUS_INCOMPLETE)
+            {
+                DismissIsleSummons(player, NPC_AYSA_SHIP);
+                DismissIsleSummons(player, NPC_JI_SHIP);
+            }
+        }
+        else if (player->getRace() == RACE_PANDAREN_HORDE && player->HasAura(SPELL_SUMMON_JI_ORGRIMMAR))
+        {
+            DismissIsleSummons(player, NPC_JI_ORGRIMMAR);
+            DismissIsleSummons(player, NPC_GARROSH_ESCORT);
+        }
+        else if (player->getRace() == RACE_PANDAREN_ALLIANCE && player->GetQuestStatus(QUEST_JOINING_ALLIANCE) == QUEST_STATUS_COMPLETE)
+        {
+            DismissIsleSummons(player, NPC_AYSA_STORMWIND);
+            DismissIsleSummons(player, NPC_JOJO_STORMWIND);
         }
     }
 };
@@ -2666,6 +2774,7 @@ class spell_balloon_exit_timer : public AuraScript
 
 void AddSC_the_wandering_isle()
 {
+    new q_wandering_isle_escort();
     new q_wandering_isle_departure();
     RegisterCreatureAI(npc_tushui_companion);
     new player_wandering_isle();

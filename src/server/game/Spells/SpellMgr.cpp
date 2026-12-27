@@ -3506,10 +3506,15 @@ void SpellMgr::LoadSpellInfoCorrections()
         const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->TargetA = SpellImplicitTargetInfo(TARGET_DEST_CASTER);
     });
 
-    // The gong, balloon and Garrosh's escort select nearby objects.
-    ApplySpellFix({ 104012, 105002, 120753 }, [](SpellInfo* spellInfo)
+    // The gong and balloon select nearby objects.
+    ApplySpellFix({ 104012, 105002 }, [](SpellInfo* spellInfo)
     {
         spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(7); // 10 yards
+    });
+
+    ApplySpellFix({ 120753 }, [](SpellInfo* spellInfo) // Find Garrosh from any point in the hold after a relog
+    {
+        spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(135); // 100 yards
     });
 
     SpellInfo* spellInfo = NULL;
