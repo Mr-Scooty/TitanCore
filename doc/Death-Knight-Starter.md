@@ -47,6 +47,8 @@ Check the map after the battle scene. The turn-in marker should be beside Darion
 
 [The Light of Dawn](https://warcraft.wiki.gg/wiki/The_Light_of_Dawn_%28quest%29) is a shared outdoor event. The player fights at Light's Hope. Darion, Tirion and the Lich King then confront each other. Check the army counters, Might of Mograine, the visions, the Ashbringer exchange and the Lich King's departure. Stay alive and within 50 yards of Darion for the final credit. A second player should be able to join without restarting the countdown.
 
+Equip the gear earned in the earlier chapters. Follow Darion during the charge and watch the five Argent champions engage him and his commanders. Attack a nearby Defender of the Light. The champions used to rush the first player into melee together. They can still retaliate when attacked. Check health regeneration inside the buff and try a second battle after the reset.
+
 [Taking Back Acherus](https://warcraft.wiki.gg/wiki/Taking_Back_Acherus) leads to [the fight for the hold](https://warcraft.wiki.gg/wiki/The_Battle_For_The_Ebon_Hold). After [Anduin](https://warcraft.wiki.gg/wiki/Where_Kings_Walk) or [Saurfang](https://warcraft.wiki.gg/wiki/Quest%3ASaurfang%27s_Blessing) accepts the letter, verify that pacification, silence and the hostile reception end. The character is free of the Lich King and remains a Death Knight with Runeforging, the mount and Death Gate. Test the gate again from outside the hold.
 
 ## Recovery tests

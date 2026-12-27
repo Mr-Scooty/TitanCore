@@ -360,6 +360,15 @@ struct DarionAI : public ScriptedAI
             for (uint32 i = 0; i < pair.second; ++i)
                 Soldier(pair.first, me->GetRandomPoint(pair.first == DEFENDER ? Altar : _path[1], 13.0f));
 
+        std::vector<Creature*> scourge = { me };
+        for (uint32 entry : { KOLTIRA, ORBAZ, THASSARIAN })
+            if (Creature* knight = Actor(entry))
+                if (knight->IsAlive() && !knight->IsInEvadeMode())
+                    scourge.push_back(knight);
+
+        // Engage the champions with the Scourge commanders. Without an
+        // opponent all five would attack the first player to reach the line.
+        std::size_t opponent = 0;
         for (uint32 entry : { RIMBLAT, RAYNE, KORFAX, MAXWELL, ELIGOR })
         {
             Creature* champion = Actor(entry);
@@ -367,22 +376,20 @@ struct DarionAI : public ScriptedAI
             {
                 if (champion)
                     champion->DespawnOrUnsummon();
-                SummonActor(entry, me->GetRandomPoint(Altar, 9.0f));
+                champion = SummonActor(entry, me->GetRandomPoint(Altar, 9.0f));
             }
+
+            if (champion && !champion->GetVictim() && !champion->IsInEvadeMode())
+                champion->AI()->AttackStart(scourge[opponent % scourge.size()]);
+            ++opponent;
         }
 
         // Pair the lines on arrival. Sending every defender at Darion
         // concentrates all of the frontal Holy Strikes in the same place.
-        std::vector<Creature*> scourge = { me };
         std::vector<Creature*> dawn;
-        for (uint32 entry : { KOLTIRA, ORBAZ, THASSARIAN })
-            if (Creature* knight = Actor(entry))
-                if (knight->IsAlive())
-                    scourge.push_back(knight);
-
         for (ObjectGuid const& guid : _troops)
             if (Creature* soldier = ObjectAccessor::GetCreature(*me, guid))
-                if (soldier->IsAlive())
+                if (soldier->IsAlive() && !soldier->IsInEvadeMode())
                     (soldier->GetEntry() == DEFENDER ? dawn : scourge).push_back(soldier);
 
         if (dawn.empty())
@@ -486,6 +493,10 @@ struct DarionAI : public ScriptedAI
         actor->CombatStop(true);
         actor->GetMotionMaster()->Clear();
         actor->GetMotionMaster()->MoveIdle();
+        // The scene replaces any unfinished trip home. HomeMovementGenerator
+        // normally clears this flag on arrival. Leaving it set makes the
+        // permanent knights untargetable in every later battle.
+        actor->ClearUnitState(UNIT_STATE_EVADE);
     }
 
     void FinishBattle()
@@ -834,6 +845,8 @@ struct DarionAI : public ScriptedAI
                     actor->SetHomePosition(SpawnPosition(actor));
                     actor->NearTeleportTo(actor->GetHomePosition());
                     actor->LoadCreaturesAddon();
+                    actor->AI()->JustReachedHome();
+                    actor->SetSpawnHealth();
                 }
             }
 
