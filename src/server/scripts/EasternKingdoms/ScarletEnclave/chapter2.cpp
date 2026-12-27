@@ -37,7 +37,6 @@ enum win_friends
     SAY_PERSUADED6                    = 7,
     SAY_PERSUADE_RAND                 = 8,
     SPELL_PERSUASIVE_STRIKE           = 52781,
-    SPELL_THREAT_PULSE                = 58111,
     QUEST_HOW_TO_WIN_FRIENDS          = 12720,
 };
 
@@ -73,7 +72,14 @@ public:
         {
             Initialize();
             me->SetReactState(REACT_AGGRESSIVE);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_NPC);
             me->RestoreFaction();
+        }
+
+        void DamageTaken(Unit* /*attacker*/, uint32& damage) override
+        {
+            if (speechCounter)
+                damage = 0; // Diseases and attacks already in flight.
         }
 
         void SpellHit(Unit* caster, const SpellInfo* spell) override
@@ -87,11 +93,13 @@ public:
                         playerGUID = player->GetGUID();
                         speechTimer = 1000;
                         speechCounter = 1;
+                        // The captive changes sides during the confession.
+                        // Nearby crusaders must not kill the quest target.
+                        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_NPC);
                         me->setFaction(player->getFaction());
                         me->CombatStop(true);
                         me->GetMotionMaster()->MoveIdle();
                         me->SetReactState(REACT_PASSIVE);
-                        DoCastAOE(SPELL_THREAT_PULSE, true);
 
                         sCreatureTextMgr->SendChat(me, SAY_PERSUADE_RAND, NULL, CHAT_MSG_ADDON, LANG_ADDON, TEXT_RANGE_NORMAL, 0, TEAM_OTHER, false, player);
                         Talk(SAY_CRUSADER);
@@ -107,7 +115,8 @@ public:
                 if (speechTimer <= diff)
                 {
                     Player* player = ObjectAccessor::GetPlayer(*me, playerGUID);
-                    if (!player)
+                    if (!player || !player->IsAlive() || !me->IsWithinDistInMap(player, 60.0f) ||
+                        player->GetQuestStatus(QUEST_HOW_TO_WIN_FRIENDS) != QUEST_STATUS_INCOMPLETE)
                     {
                         EnterEvadeMode();
                         return;
@@ -142,14 +151,13 @@ public:
 
                         case 6:
                             Talk(SAY_PERSUADED6);
-                            player->Kill(me);
-                            speechCounter = 0;
                             player->GroupEventHappens(QUEST_HOW_TO_WIN_FRIENDS, me);
+                            speechCounter = 0;
+                            player->Kill(me);
                             return;
                     }
 
                     ++speechCounter;
-                    DoCastAOE(SPELL_THREAT_PULSE, true);
 
                 } else
                     speechTimer -= diff;
