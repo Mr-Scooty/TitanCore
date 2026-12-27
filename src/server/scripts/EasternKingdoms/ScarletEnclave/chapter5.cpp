@@ -201,7 +201,7 @@ struct DarionAI : public ScriptedAI
 
     static void Move(Creature* actor, Position const& destination, bool walk = false)
     {
-        if (!actor)
+        if (!actor || actor->GetExactDist(&destination) < 0.1f)
             return;
 
         actor->SetWalk(walk);
@@ -616,6 +616,7 @@ struct DarionAI : public ScriptedAI
         {
             case 0:
                 Move(tirion, Altar);
+                Move(me, _path[4], true);
                 return Dialogue(TIRION, 25, 6000);
             case 1:
                 for (uint32 entry : { DARION, KOLTIRA, THASSARIAN })
