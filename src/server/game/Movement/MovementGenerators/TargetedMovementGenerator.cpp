@@ -102,23 +102,9 @@ void TargetedMovementGeneratorMedium<T, D>::_setTargetLocation(T* owner, bool up
     bool forceDest = (owner->GetTypeId() == TYPEID_UNIT && owner->ToCreature()->IsPet()
         && owner->HasUnitState(UNIT_STATE_FOLLOW));
 
-    // A follower on a slope can reach its projected destination while still
-    // outside the 3D follow radius. During a speed change the spline position
-    // can be ahead of the last map update. Check the same start as Launch().
-    if (owner->HasUnitState(UNIT_STATE_FOLLOW))
-    {
-        bool arrived = owner->movespline->Finalized() ? owner->IsInDist(x, y, z, 0.1f) :
-            (owner->GetTransGUID().IsEmpty() && !owner->movespline->onTransport &&
-                (owner->movespline->ComputePosition() - G3D::Vector3(x, y, z)).length() < 0.1f);
-        if (arrived)
-        {
-            if (!owner->movespline->Finalized())
-                owner->StopMoving();
-            i_recalculateTravel = false;
-            return;
-        }
-    }
-
+    // The navmesh can project a follow point onto a slope or tunnel wall.
+    // Compare the final two-point path with the actual start used by Launch(),
+    // which may be ahead of the last map update during a speed change.
     bool result = i_path->CalculatePath(x, y, z, forceDest);
     if (!result || (i_path->GetPathType() & PATHFIND_NOPATH))
     {
@@ -129,12 +115,27 @@ void TargetedMovementGeneratorMedium<T, D>::_setTargetLocation(T* owner, bool up
         return;
     }
 
-    D::_addUnitStateMove(owner);
-    i_targetReached = false;
     i_recalculateTravel = false;
-    owner->AddUnitState(UNIT_STATE_CHASE);
     if (owner->GetTypeId() == TYPEID_UNIT)
         owner->ToCreature()->SetCannotReachTarget(false);
+
+    if (owner->HasUnitState(UNIT_STATE_FOLLOW) && i_path->GetPath().size() == 2)
+    {
+        G3D::Vector3 const& dest = i_path->GetPath().back();
+        bool arrived = owner->movespline->Finalized() ? owner->IsInDist(dest.x, dest.y, dest.z, 0.1f) :
+            (owner->GetTransGUID().IsEmpty() && !owner->movespline->onTransport &&
+                (owner->movespline->ComputePosition() - dest).length() < 0.1f);
+        if (arrived)
+        {
+            if (!owner->movespline->Finalized())
+                owner->StopMoving();
+            return;
+        }
+    }
+
+    D::_addUnitStateMove(owner);
+    i_targetReached = false;
+    owner->AddUnitState(UNIT_STATE_CHASE);
 
     Movement::MoveSplineInit init(owner);
     init.MovebyPath(i_path->GetPath());
