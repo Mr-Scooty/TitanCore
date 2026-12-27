@@ -83,7 +83,7 @@ class WaypointMovementGenerator<Creature> : public MovementGeneratorMedium< Crea
 
         TimeTrackerSmall & GetTrackerTimer() { return i_nextMoveTime; }
 
-        void UnitSpeedChanged() { i_recalculateSpeed = true; }
+        void unitSpeedChanged() override { i_recalculateSpeed = true; }
 
     private:
 
@@ -108,7 +108,7 @@ class WaypointMovementGenerator<Creature> : public MovementGeneratorMedium< Crea
         }
 
         TimeTrackerSmall i_nextMoveTime;
-        bool i_recalculateSpeed;
+        bool i_recalculateSpeed = false;
 
         bool IsArrivalDone;
         uint32 path_id;
