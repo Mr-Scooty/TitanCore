@@ -22,11 +22,11 @@
  */
 
 #include "ScriptMgr.h"
+#include "AreaTrigger.h"
 #include "Containers.h"
 #include "Creature.h"
 #include "MotionMaster.h"
 #include "MovementTypedefs.h"
-#include "ObjectMgr.h"
 #include "Player.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -84,11 +84,6 @@ enum DeathKnightSpells
     SPELL_DK_VAMPIRIC_BLOOD                     = 55233,
     SPELL_DK_VOLATILE_SHIELDING                 = 207188,
     SPELL_DK_VOLATILE_SHIELDING_DAMAGE          = 207194
-};
-
-enum Misc
-{
-    NPC_DK_DANCING_RUNE_WEAPON                  = 27893
 };
 
 // 70656 - Advantage (T10 4P Melee Bonus)
@@ -314,72 +309,6 @@ class spell_dk_blood_boil : public SpellScriptLoader
         }
 };
 
-// 49028 - Dancing Rune Weapon
-/// 7.1.5
-class spell_dk_dancing_rune_weapon : public SpellScriptLoader
-{
-    public:
-        spell_dk_dancing_rune_weapon() : SpellScriptLoader("spell_dk_dancing_rune_weapon") { }
-
-        class spell_dk_dancing_rune_weapon_AuraScript : public AuraScript
-        {
-            PrepareAuraScript(spell_dk_dancing_rune_weapon_AuraScript);
-
-            bool Validate(SpellInfo const* /*spellInfo*/) override
-            {
-                if (!sObjectMgr->GetCreatureTemplate(NPC_DK_DANCING_RUNE_WEAPON))
-                    return false;
-                return true;
-            }
-
-            // This is a port of the old switch hack in Unit.cpp, it's not correct
-            void HandleProc(AuraEffect const* /*aurEff*/, ProcEventInfo& eventInfo)
-            {
-                PreventDefaultAction();
-                Unit* caster = GetCaster();
-                if (!caster)
-                    return;
-
-                Unit* drw = nullptr;
-                for (Unit* controlled : caster->m_Controlled)
-                {
-                    if (controlled->GetEntry() == NPC_DK_DANCING_RUNE_WEAPON)
-                    {
-                        drw = controlled;
-                        break;
-                    }
-                }
-
-                if (!drw || !drw->GetVictim())
-                    return;
-
-                SpellInfo const* spellInfo = eventInfo.GetSpellInfo();
-                if (!spellInfo)
-                    return;
-
-                DamageInfo* damageInfo = eventInfo.GetDamageInfo();
-                if (!damageInfo || !damageInfo->GetDamage())
-                    return;
-
-                int32 amount = static_cast<int32>(damageInfo->GetDamage()) / 2;
-                SpellNonMeleeDamage log(drw, drw->GetVictim(), spellInfo->Id, spellInfo->GetSpellXSpellVisualId(drw), spellInfo->GetSchoolMask());
-                log.damage = amount;
-                drw->DealDamage(drw->GetVictim(), amount, nullptr, SPELL_DIRECT_DAMAGE, spellInfo->GetSchoolMask(), spellInfo, true);
-                drw->SendSpellNonMeleeDamageLog(&log);
-            }
-
-            void Register() override
-            {
-                OnEffectProc += AuraEffectProcFn(spell_dk_dancing_rune_weapon_AuraScript::HandleProc, EFFECT_1, SPELL_AURA_DUMMY);
-            }
-        };
-
-        AuraScript* GetAuraScript() const override
-        {
-            return new spell_dk_dancing_rune_weapon_AuraScript();
-        }
-};
-
 // 43265 - Death and Decay
 class spell_dk_death_and_decay : public SpellScriptLoader
 {
@@ -417,10 +346,17 @@ class spell_dk_death_and_decay : public SpellScriptLoader
         {
             PrepareAuraScript(spell_dk_death_and_decay_AuraScript);
 
+            bool Validate(SpellInfo const* /*spellInfo*/) override
+            {
+                return ValidateSpellInfo({ SPELL_DK_DEATH_AND_DECAY_DAMAGE });
+            }
+
             void HandleDummyTick(AuraEffect const* aurEff)
             {
                 if (Unit* caster = GetCaster())
-                    caster->CastSpell(GetTarget(), SPELL_DK_DEATH_AND_DECAY_DAMAGE, true, nullptr, aurEff);
+                    if (AreaTrigger* ground = caster->GetAreaTrigger(GetId()))
+                        caster->CastSpell(ground->GetPositionX(), ground->GetPositionY(), ground->GetPositionZ(),
+                            SPELL_DK_DEATH_AND_DECAY_DAMAGE, true, nullptr, aurEff);
             }
 
             void Register() override
@@ -656,6 +592,12 @@ class spell_dk_death_strike : public SpellScriptLoader
         class spell_dk_death_strike_SpellScript : public SpellScript
         {
             PrepareSpellScript(spell_dk_death_strike_SpellScript);
+
+            bool Load() override
+            {
+                // The mirrored weapon attack has no independent self-heal.
+                return GetCaster()->IsPlayer();
+            }
 
             bool Validate(SpellInfo const* /*spellInfo*/) override
             {
@@ -1136,7 +1078,6 @@ void AddSC_deathknight_spell_scripts()
     new spell_dk_anti_magic_shell();
     new spell_dk_army_transform();
     new spell_dk_blood_boil();
-    new spell_dk_dancing_rune_weapon();
     new spell_dk_death_and_decay();
     new spell_dk_death_coil();
     new spell_dk_death_gate();

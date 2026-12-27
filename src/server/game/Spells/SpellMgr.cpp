@@ -2734,6 +2734,20 @@ void SpellMgr::LoadSpellInfoCorrections()
         const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->SpellClassMask = flag128(685904631, 1151048, 0, 0);
     });
 
+    // Dancing Rune Weapon's obsolete dummy proc references nonexistent
+    // spell 1206. The weapon mirrors the owner's attacks from the cast scripts.
+    ApplySpellFix({ 49028 }, [](SpellInfo* spellInfo)
+    {
+        spellInfo->ProcFlags = 0;
+    });
+
+    // Asphyxiate uses the strangulation visual with the stun mechanic.
+    // Apply the normal stun handler for interrupts, immunity and overlapping stuns.
+    ApplySpellFix({ 108194, 221562 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->ApplyAuraName = SPELL_AURA_MOD_STUN;
+    });
+
     ApplySpellFix({
         52212, // Death and Decay
         41485, // Deadly Poison - Black Temple
