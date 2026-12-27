@@ -6044,6 +6044,7 @@ uint32 Player::TeamForRace(uint8 race)
         {
             case 0: return ALLIANCE;
             case 1: return HORDE;
+            case 2: return TEAM_OTHER;
         }
         TC_LOG_ERROR("entities.player", "Race (%u) has wrong teamid (%u) in DBC: wrong DBC files?", uint32(race), rEntry->Alliance);
     }
@@ -23217,6 +23218,9 @@ void Player::LeaveBattleground(bool teleportToEntryPoint)
 
 bool Player::CanJoinToBattleground(Battleground const* bg) const
 {
+    if (GetTeamId() == TEAM_NEUTRAL)
+        return false;
+
     // check Deserter debuff
     if (HasAura(26013))
         return false;

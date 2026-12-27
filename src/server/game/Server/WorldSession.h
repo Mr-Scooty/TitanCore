@@ -438,6 +438,7 @@ namespace WorldPackets
 
     namespace Misc
     {
+        class NeutralPlayerSelectFaction;
         class SetSelection;
         class ViolenceLevel;
         class TimeSyncResponse;
@@ -1655,6 +1656,8 @@ class TC_GAME_API WorldSession
         void HandleObjectUpdateFailedOpcode(WorldPackets::Misc::ObjectUpdateFailed& objectUpdateFailed);
         void HandleObjectUpdateRescuedOpcode(WorldPackets::Misc::ObjectUpdateRescued& objectUpdateRescued);
         void HandleRequestCategoryCooldowns(WorldPackets::Spells::RequestCategoryCooldowns& requestCategoryCooldowns);
+        void ShowNeutralPlayerFactionSelectUI();
+        void HandleNeutralPlayerSelectFaction(WorldPackets::Misc::NeutralPlayerSelectFaction& packet);
         void HandleCloseInteraction(WorldPackets::Misc::CloseInteraction& closeInteraction);
 
         // Toys
@@ -1838,6 +1841,7 @@ class TC_GAME_API WorldSession
         bool forceExit;
         ObjectGuid m_currentBankerGUID;
         uint32 _selfQuestOffer = 0;
+        ObjectGuid _factionChoiceMentor;
 
         std::unique_ptr<BattlePetMgr> _battlePetMgr;
 

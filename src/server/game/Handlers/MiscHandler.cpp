@@ -27,6 +27,7 @@
 #include "ClientConfigPackets.h"
 #include "Common.h"
 #include "Corpse.h"
+#include "Creature.h"
 #include "DatabaseEnv.h"
 #include "DB2Stores.h"
 #include "GossipDef.h"
@@ -1156,6 +1157,58 @@ void WorldSession::HandlePvpPrestigeRankUp(WorldPackets::Misc::PvpPrestigeRankUp
 {
     if (_player->CanPrestige())
         _player->Prestige();
+}
+
+namespace
+{
+    constexpr uint32 QuestANewFate = 31450;
+    constexpr uint32 SpiritOfMasterShangXi = 56013;
+
+    bool CanChoosePandarenFaction(Player const* player)
+    {
+        return player->getRace() == RACE_PANDAREN_NEUTRAL && player->GetMapId() == 860 &&
+            player->GetQuestStatus(QuestANewFate) == QUEST_STATUS_INCOMPLETE &&
+            player->IsAlive() && !player->IsInCombat() && !player->IsBeingTeleported();
+    }
+}
+
+void WorldSession::ShowNeutralPlayerFactionSelectUI()
+{
+    if (!CanChoosePandarenFaction(_player))
+        return;
+
+    if (Creature* mentor = _player->FindNearestCreature(SpiritOfMasterShangXi, INTERACTION_DISTANCE))
+    {
+        _factionChoiceMentor = mentor->GetGUID();
+        SendPacket(WorldPackets::Misc::ShowNeutralPlayerFactionSelectUI().Write());
+    }
+}
+
+void WorldSession::HandleNeutralPlayerSelectFaction(WorldPackets::Misc::NeutralPlayerSelectFaction& packet)
+{
+    // This packet contains no NPC or quest ID. Only accept a response to the
+    // selection screen opened for this character at the Temple of Five Dawns.
+    if (_factionChoiceMentor.IsEmpty() || packet.Choice > 1 || !CanChoosePandarenFaction(_player))
+        return;
+
+    Creature* mentor = _player->GetNPCIfCanInteractWith(_factionChoiceMentor, UNIT_NPC_FLAG_GOSSIP);
+    _factionChoiceMentor.Clear();
+    if (!mentor || mentor->GetEntry() != SpiritOfMasterShangXi)
+        return;
+
+    bool const alliance = packet.Choice == 1;
+    uint8 const race = alliance ? RACE_PANDAREN_ALLIANCE : RACE_PANDAREN_HORDE;
+    _player->SetByteValue(UNIT_FIELD_BYTES_0, UNIT_BYTES_0_OFFSET_RACE, race);
+    _player->setFactionForRace(race);
+    // In 7.3.5 all three Pandaren races use skill 905. The faction races
+    // gain Common or Orcish through their default SkillRaceClassInfo rows.
+    _player->LearnDefaultSkills();
+
+    // The trigger marks the tracking quest, credits the choice and starts
+    // the movie and delayed bind/teleport. Persist the choice before logout.
+    _player->CastSpell(_player, alliance ? 113244 : 113245, true);
+    sWorld->UpdateCharacterInfo(_player->GetGUID(), _player->GetName(), GENDER_NONE, race);
+    _player->SaveToDB();
 }
 
 void WorldSession::HandleCloseInteraction(WorldPackets::Misc::CloseInteraction& closeInteraction)

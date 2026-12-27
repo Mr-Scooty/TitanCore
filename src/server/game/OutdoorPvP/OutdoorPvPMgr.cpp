@@ -130,6 +130,9 @@ void OutdoorPvPMgr::AddZone(uint32 zoneid, OutdoorPvP* handle)
 
 void OutdoorPvPMgr::HandlePlayerEnterZone(Player* player, uint32 zoneid)
 {
+    if (player->GetTeamId() == TEAM_NEUTRAL)
+        return;
+
     OutdoorPvPMap::iterator itr = m_OutdoorPvPMap.find(zoneid);
     if (itr == m_OutdoorPvPMap.end())
         return;
@@ -143,6 +146,9 @@ void OutdoorPvPMgr::HandlePlayerEnterZone(Player* player, uint32 zoneid)
 
 void OutdoorPvPMgr::HandlePlayerLeaveZone(Player* player, uint32 zoneid)
 {
+    if (player->GetTeamId() == TEAM_NEUTRAL)
+        return;
+
     OutdoorPvPMap::iterator itr = m_OutdoorPvPMap.find(zoneid);
     if (itr == m_OutdoorPvPMap.end())
         return;
@@ -236,6 +242,9 @@ void OutdoorPvPMgr::HandleDropFlag(Player* player, uint32 spellId)
 
 void OutdoorPvPMgr::HandlePlayerResurrects(Player* player, uint32 zoneid)
 {
+    if (player->GetTeamId() == TEAM_NEUTRAL)
+        return;
+
     OutdoorPvPMap::iterator itr = m_OutdoorPvPMap.find(zoneid);
     if (itr == m_OutdoorPvPMap.end())
         return;

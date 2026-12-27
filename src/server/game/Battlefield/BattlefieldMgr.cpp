@@ -76,6 +76,9 @@ void BattlefieldMgr::AddZone(uint32 zoneId, Battlefield* bf)
 
 void BattlefieldMgr::HandlePlayerEnterZone(Player* player, uint32 zoneId)
 {
+    if (player->GetTeamId() == TEAM_NEUTRAL)
+        return;
+
     BattlefieldMap::iterator itr = _battlefieldMap.find(zoneId);
     if (itr == _battlefieldMap.end())
         return;
@@ -90,6 +93,9 @@ void BattlefieldMgr::HandlePlayerEnterZone(Player* player, uint32 zoneId)
 
 void BattlefieldMgr::HandlePlayerLeaveZone(Player* player, uint32 zoneId)
 {
+    if (player->GetTeamId() == TEAM_NEUTRAL)
+        return;
+
     BattlefieldMap::iterator itr = _battlefieldMap.find(zoneId);
     if (itr == _battlefieldMap.end())
         return;

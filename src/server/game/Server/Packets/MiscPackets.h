@@ -886,6 +886,24 @@ namespace WorldPackets
             void Read() override { }
         };
 
+        class ShowNeutralPlayerFactionSelectUI final : public ServerPacket
+        {
+        public:
+            ShowNeutralPlayerFactionSelectUI() : ServerPacket(SMSG_SHOW_NEUTRAL_PLAYER_FACTION_SELECT_UI, 0) { }
+
+            WorldPacket const* Write() override { return &_worldPacket; }
+        };
+
+        class NeutralPlayerSelectFaction final : public ClientPacket
+        {
+        public:
+            NeutralPlayerSelectFaction(WorldPacket&& packet) : ClientPacket(CMSG_NEUTRAL_PLAYER_SELECT_FACTION, std::move(packet)) { }
+
+            void Read() override { _worldPacket >> Choice; }
+
+            uint32 Choice = 0;
+        };
+
         class CloseInteraction final : public ClientPacket
         {
         public:
