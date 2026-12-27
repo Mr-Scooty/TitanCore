@@ -1,0 +1,122 @@
+-- Read-only verification for the 7.3.5 Pandaren start on TDB 735.00.
+-- Run against the world database. Each query should return zero rows.
+-- The route follows the 7.3.5 WoWPro neutral guide. Empty NPC lists are
+-- intentional for the pillar pickup (29782) and remote turn-in (29678).
+WITH route (quest_id, starters, enders, prev_id, next_id, quest_group, class_mask, source_spell, quest_script) AS
+(
+    SELECT 30027, '53566', '53566', 0, 29406, 0, 512, 0, '' -- The Lesson of the Iron Bough
+    UNION ALL SELECT 30033, '53566', '53566', 0, 29406, 0, 128, 0, '' -- The Lesson of the Iron Bough
+    UNION ALL SELECT 30034, '53566', '53566', 0, 29406, 0, 4, 0, '' -- The Lesson of the Iron Bough
+    UNION ALL SELECT 30035, '53566', '53566', 0, 29406, 0, 16, 0, '' -- The Lesson of the Iron Bough
+    UNION ALL SELECT 30036, '53566', '53566', 0, 29406, 0, 8, 0, '' -- The Lesson of the Iron Bough
+    UNION ALL SELECT 30037, '53566', '53566', 0, 29406, 0, 64, 0, '' -- The Lesson of the Iron Bough
+    UNION ALL SELECT 30038, '53566', '53566', 0, 29406, 0, 1, 0, '' -- The Lesson of the Iron Bough
+    UNION ALL SELECT 29406, '53566', '53566', 0, 0, 0, 0, 0, '' -- The Lesson of the Sandy Fist
+    UNION ALL SELECT 29524, '53566', '53566', 29406, 0, 0, 0, 0, '' -- The Lesson of Stifled Pride
+    UNION ALL SELECT 29408, '53566', '53566', 29524, 0, 0, 0, 0, '' -- The Lesson of the Burning Scroll
+    UNION ALL SELECT 29409, '53566', '53566', 29408, 0, 0, 0, 0, '' -- The Disciple's Challenge
+    UNION ALL SELECT 29410, '53566', '54943', 29409, 0, 0, 0, 0, '' -- Aysa of the Tushui
+    UNION ALL SELECT 29424, '54943', '54943', 29410, 29414, -29424, 0, 0, '' -- Items of Utmost Importance
+    UNION ALL SELECT 29419, '54943', '54943', 29410, 29414, -29424, 0, 0, '' -- The Missing Driver
+    UNION ALL SELECT 29414, '54567', '54608,54784', 0, 0, 0, 0, 0, 'q_the_way_of_the_tushui' -- The Way of the Tushui
+    UNION ALL SELECT 29522, '54608', '54568', 29414, 0, 0, 0, 0, '' -- Ji of the Huojin
+    UNION ALL SELECT 29417, '54568', '54568', 29522, 0, 0, 0, 0, '' -- The Way of the Huojin
+    UNION ALL SELECT 29523, '54568', '54568', 29417, 29420, -29418, 0, 0, '' -- Fanning the Flames
+    UNION ALL SELECT 29418, '54568', '54568', 29417, 29420, -29418, 0, 0, '' -- Kindling the Fire
+    UNION ALL SELECT 29420, '54609', '54135', 0, 0, 0, 0, 0, '' -- The Spirit's Guardian
+    UNION ALL SELECT 29664, '54135', '54135', 29420, 0, 0, 0, 0, '' -- The Challenger's Fires
+    UNION ALL SELECT 29421, '54135', '54135', 29664, 0, 0, 0, 0, 'q_only_the_worthy_shall_pass' -- Only the Worthy Shall Pass
+    UNION ALL SELECT 29422, '54135', '54787,57779', 29421, 0, 0, 0, 0, '' -- Huo, the Spirit of Fire
+    UNION ALL SELECT 29423, '54787', '54786', 29422, 0, 0, 0, 0, 'q_passion_of_shenzin_su' -- The Passion of Shen-zin Su
+    UNION ALL SELECT 29521, '54786', '54975', 29423, 0, 0, 0, 0, '' -- The Singing Pools
+    UNION ALL SELECT 29662, '55021', '55021', 29423, 29676, -29661, 0, 0, '' -- Stronger Than Reeds
+    UNION ALL SELECT 29661, '54975', '54975', 29521, 29676, -29661, 0, 0, '' -- The Lesson of Dry Fur
+    UNION ALL SELECT 29663, '54975', '54975', 29521, 29676, -29661, 0, 0, '' -- The Lesson of the Balanced Rock
+    UNION ALL SELECT 29676, '54975', '55020', 29662, 0, 0, 0, 0, '' -- Finding an Old Friend
+    UNION ALL SELECT 29677, '55020', '55020', 29676, 29678, -29677, 0, 0, '' -- The Sun Pearl
+    UNION ALL SELECT 29666, '55020', '55020', 29676, 29678, -29677, 0, 0, '' -- The Sting of Learning
+    UNION ALL SELECT 29678, '55020', '', 0, 0, 0, 0, 0, '' -- Shu, the Spirit of Water
+    UNION ALL SELECT 29679, '54975', '54975', 29678, 0, 0, 0, 0, '' -- A New Friend
+    UNION ALL SELECT 29680, '54975', '55477', 29679, 0, 0, 0, 0, '' -- The Source of Our Livelihood
+    UNION ALL SELECT 29769, '55477', '55477', 29680, 0, -29769, 0, 0, '' -- Rascals
+    UNION ALL SELECT 29770, '55479', '55479', 29680, 0, -29769, 0, 0, '' -- Still Good!
+    UNION ALL SELECT 29768, '55477', '55477', 29769, 29772, 0, 0, 0, '' -- Missing Mallet
+    UNION ALL SELECT 29771, '55478', '55478', 29769, 29774, -29771, 0, 0, '' -- Stronger Than Wood
+    UNION ALL SELECT 29772, '55477', '55477', 0, 29774, -29771, 0, 0, '' -- Raucous Rousing
+    UNION ALL SELECT 29774, '55477', '55477', 29772, 0, 0, 0, 0, '' -- Not In the Face!
+    UNION ALL SELECT 29775, '55477', '54786', 29774, 0, 0, 0, 0, '' -- The Spirit and Body of Shen-zin Su
+    UNION ALL SELECT 29776, '54786', '55583', 29775, 0, 0, 0, 0, '' -- Morning Breeze Village
+    UNION ALL SELECT 29778, '55583', '55583', 29776, 0, -29778, 0, 0, '' -- Rewritten Wisdoms
+    UNION ALL SELECT 29783, '55585', '55585', 29776, 0, -29778, 0, 0, '' -- Stronger Than Stone
+    UNION ALL SELECT 29777, '55588', '55588', 29776, 0, -29778, 0, 0, '' -- Tools of the Enemy
+    UNION ALL SELECT 29781, '55583,56134,65558', '55583,56134,65558', 29778, 29784, -29779, 0, 0, '' -- Monkey Advisory Warning
+    UNION ALL SELECT 29780, '55583,56134,65558', '55583,56134,65558', 29778, 29784, -29779, 0, 0, '' -- Do No Evil
+    UNION ALL SELECT 29779, '55583,56134,65558', '55583,56134,65558', 29778, 29784, -29779, 0, 0, '' -- The Direct Solution
+    UNION ALL SELECT 29782, '', '55585', 29778, 29784, -29779, 0, 0, '' -- Stronger Than Bone
+    UNION ALL SELECT 29784, '55583,56134,65558', '55595', 0, 0, 0, 0, 116992, '' -- Balanced Perspective
+    UNION ALL SELECT 29785, '55595', '55592', 29784, 0, 0, 0, 0, 'q_wandering_isle_escort' -- Dafeng, the Spirit of Air
+    UNION ALL SELECT 29786, '55595', '55586', 29785, 0, 0, 0, 0, '' -- Battle for the Skies
+    UNION ALL SELECT 29787, '55586', '55672', 29786, 0, 0, 0, 105333, 'q_worthy_of_passing' -- Worthy of Passing
+    UNION ALL SELECT 29788, '55672', '55672', 29787, 29790, -29788, 0, 0, '' -- Unwelcome Nature
+    UNION ALL SELECT 29789, '55672', '55672', 29787, 29790, -29788, 0, 0, '' -- Small, But Significant
+    UNION ALL SELECT 29790, '55672', '56662', 0, 0, 0, 0, 106623, 'q_wandering_isle_escort' -- Passing Wisdom
+    UNION ALL SELECT 29791, '56662', '56012', 29790, 0, 0, 0, 0, 'q_wandering_isle_escort' -- The Suffering of Shen-zin Su
+    UNION ALL SELECT 29792, '56012', '55943', 29791, 0, 0, 0, 0, '' -- Bidden to Greatness
+    UNION ALL SELECT 30591, '55943', '55943', 29792, 30589, -30591, 0, 0, '' -- Preying on the Predators
+    UNION ALL SELECT 29795, '60042', '60042', 29792, 30589, -30591, 0, 0, '' -- Stocking Stalks
+    UNION ALL SELECT 30589, '60042', '60055', 0, 0, 0, 0, 0, '' -- Wrecking the Wreck
+    UNION ALL SELECT 30590, '60055', '60055', 30589, 29796, -29793, 0, 0, '' -- Handle With Care
+    UNION ALL SELECT 29793, '55942', '55942', 30589, 29796, -29793, 0, 0, '' -- Evil from the Seas
+    UNION ALL SELECT 29796, '55942', '55944', 0, 0, 0, 0, 0, '' -- Urgent News
+    UNION ALL SELECT 29794, '55944', '55944', 29796, 29798, -29665, 0, 0, '' -- None Left Behind
+    UNION ALL SELECT 29797, '55944', '55944', 29796, 29798, -29665, 0, 0, '' -- Medical Supplies
+    UNION ALL SELECT 29665, '55940', '55940', 29796, 29798, -29665, 0, 0, '' -- From Bad to Worse
+    UNION ALL SELECT 29798, '55940', '56416', 0, 0, 0, 0, 0, '' -- An Ancient Evil
+    UNION ALL SELECT 30767, '56416', '56418', 29798, 0, 0, 0, 0, 'q_wandering_isle_escort' -- Risking It All
+    UNION ALL SELECT 29799, '56418', '56418', 30767, 0, 0, 0, 0, '' -- The Healing of Shen-zin Su
+    UNION ALL SELECT 29800, '57739', '56013', 29799, 0, 0, 0, 0, '' -- New Allies
+    UNION ALL SELECT 31450, '56013', '60566,60570', 29800, 0, 0, 0, 0, 'q_wandering_isle_departure' -- A New Fate
+    UNION ALL SELECT 31012, '60570', '39605', 31450, 0, 0, 0, 120749, 'q_wandering_isle_departure' -- Joining the Horde
+    UNION ALL SELECT 30987, '60566', '107574', 31450, 0, 0, 0, 120344, 'q_wandering_isle_departure' -- Joining the Alliance
+    UNION ALL SELECT 31013, '39605', '39605', 31012, 0, 0, 0, 0, 'q_wandering_isle_departure' -- The Horde Way
+),
+checks AS
+(
+    SELECT r.quest_id, t.LogTitle,
+        CASE
+            WHEN t.ID IS NULL THEN 'missing quest'
+            WHEN a.ID IS NULL THEN 'missing addon'
+            WHEN t.ID NOT IN (30987,31012,31013) AND t.QuestSortID <> 5736 THEN 'unexpected zone'
+            WHEN COALESCE((SELECT GROUP_CONCAT(s.id ORDER BY s.id) FROM creature_queststarter s WHERE s.quest=r.quest_id), '') <> r.starters THEN 'quest giver'
+            WHEN COALESCE((SELECT GROUP_CONCAT(e.id ORDER BY e.id) FROM creature_questender e WHERE e.quest=r.quest_id), '') <> r.enders THEN 'turn-in NPC'
+            WHEN r.quest_id=29782 AND NOT EXISTS (SELECT 1 FROM gameobject_queststarter WHERE quest=29782 AND id=209673) THEN 'missing pillar'
+            WHEN r.quest_id=29678 AND ((t.Flags & 65536)=0 OR t.RewardNextQuest<>29679) THEN 'remote turn-in'
+            WHEN r.quest_id=31450 AND (t.FlagsEx & 2048)=0 THEN 'faction choice can be abandoned'
+            WHEN r.quest_id IN (30987,31012) AND (t.FlagsEx & 4096)=0 THEN 'companion missing on login'
+            WHEN a.PrevQuestID<>r.prev_id OR a.NextQuestID<>r.next_id OR a.ExclusiveGroup<>r.quest_group THEN 'quest order'
+            WHEN a.AllowableClasses<>r.class_mask THEN 'class eligibility'
+            WHEN a.SourceSpellID<>r.source_spell THEN 'accept spell'
+            WHEN a.ScriptName<>r.quest_script THEN 'quest script'
+        END AS issue
+    FROM route r
+    LEFT JOIN quest_template t ON t.ID=r.quest_id
+    LEFT JOIN quest_template_addon a ON a.ID=r.quest_id
+)
+SELECT quest_id, LogTitle, issue FROM checks WHERE issue IS NOT NULL ORDER BY quest_id;
+
+-- Keep old alternatives, internal markers and the class hall out of the starting route.
+SELECT s.quest, c.id AS creature, c.guid
+FROM creature_queststarter s JOIN creature c ON c.id=s.id
+WHERE c.map=860 AND s.quest IN (29404,29405,29407,29703,29773,30039,30040,30041,30042,30043,30044,30045,30454,30455,30817,30818,32396,40236);
+
+-- These interactions span multiple tables and can fail independently of the quest relations.
+WITH bindings (spell_id, script) AS
+(
+    SELECT 116421, 'spell_meditation_timer_bar'
+    UNION ALL SELECT 108936, 'spell_li_fei_flying_shadow_kick'
+    UNION ALL SELECT 105002, 'spell_isle_balloon_ride'
+    UNION ALL SELECT 117783, 'spell_healing_shenzin_su'
+)
+SELECT b.spell_id, b.script AS missing_script
+FROM bindings b LEFT JOIN spell_script_names s ON s.spell_id=b.spell_id AND s.ScriptName=b.script
+WHERE s.spell_id IS NULL;
