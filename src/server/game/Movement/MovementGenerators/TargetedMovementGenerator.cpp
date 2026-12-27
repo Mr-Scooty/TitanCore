@@ -104,7 +104,7 @@ void TargetedMovementGeneratorMedium<T, D>::_setTargetLocation(T* owner, bool up
 
     // Ground projection on slopes can put the pet outside the 3D follow radius
     // even when it has reached the exact point. A spline needs at least 0.1 yd.
-    if (forceDest && owner->movespline->Finalized() && owner->IsInDist(x, y, z, 0.1f))
+    if (owner->HasUnitState(UNIT_STATE_FOLLOW) && owner->movespline->Finalized() && owner->IsInDist(x, y, z, 0.1f))
     {
         i_recalculateTravel = false;
         return;
@@ -184,7 +184,13 @@ bool TargetedMovementGeneratorMedium<T, D>::DoUpdate(T* owner, uint32 time_diff)
             allowed_dist = i_offset && i_target->GetTypeId() == TYPEID_PLAYER ? PetFollowSize + i_offset + CONTACT_DISTANCE : 1.0f;
         }
         else
+        {
             allowed_dist = owner->GetCombatReach() + sWorld->getRate(RATE_TARGET_POS_RECALCULATION_RANGE);
+            // Companions such as Aysa and Jojo follow at a larger scripted
+            // offset. Their intended destination must also be in range.
+            if (owner->HasUnitState(UNIT_STATE_FOLLOW) && i_offset > 0.0f)
+                allowed_dist = std::max(allowed_dist, owner->GetObjectSize() + i_offset + CONTACT_DISTANCE);
+        }
 
         G3D::Vector3 dest = owner->movespline->FinalDestination();
         if (owner->movespline->onTransport)

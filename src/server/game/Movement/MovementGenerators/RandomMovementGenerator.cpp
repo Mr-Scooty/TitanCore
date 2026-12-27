@@ -107,6 +107,11 @@ void RandomMovementGenerator<Creature>::_setRandomLocation(Creature* creature)
             i_nextMoveTime.Reset(urand(50, 400));
     }
 
+    // A random point can be closer than the minimum spline segment,
+    // especially for creatures that only wander within a yard of home.
+    if (is_air_ok ? creature->IsInDist(destX, destY, destZ, 0.1f) : creature->IsInDist2d(destX, destY, 0.1f))
+        return;
+
     creature->AddUnitState(UNIT_STATE_ROAMING_MOVE);
 
     Movement::MoveSplineInit init(creature);

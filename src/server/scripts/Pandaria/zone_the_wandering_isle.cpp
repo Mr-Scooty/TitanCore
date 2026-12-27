@@ -2281,6 +2281,7 @@ enum WanderingIsleDeparture
     QUEST_DAFENG              = 29785,
     QUEST_WORTHY_OF_PASSING   = 29787,
     QUEST_PASSING_WISDOM      = 29790,
+    QUEST_BIDDEN_TO_GREATNESS = 29792,
     QUEST_A_NEW_FATE          = 31450,
     QUEST_JOINING_ALLIANCE    = 30987,
     QUEST_JOINING_HORDE       = 31012,
@@ -2292,6 +2293,9 @@ enum WanderingIsleDeparture
     NPC_FACTION_CHOICE        = 64592,
     NPC_AYSA_WIND_CHAMBER     = 55744,
     NPC_SHANG_WISDOM          = 56686,
+    NPC_AYSA_GATE             = 59986,
+    NPC_JI_GATE               = 59988,
+    NPC_JOJO_GATE             = 59989,
     NPC_AYSA_SHIP             = 60729,
     NPC_JI_SHIP               = 60741,
     NPC_GARROSH_IN_HOLD       = 39605,
@@ -2321,6 +2325,45 @@ static void DismissIsleSummons(Player* player, uint32 entry)
     for (Creature* summon : summons)
         if (summon->IsSummon() && summon->ToTempSummon()->GetSummonerGUID() == player->GetGUID())
             summon->DespawnOrUnsummon();
+}
+
+// Each of the three entrances can resume the scene if the player has
+// outrun the party. Keep nearby actors on their current waypoint scripts.
+// Only the player's own actors can satisfy this check.
+class spell_isle_gate_companion : public SpellScript
+{
+    PrepareSpellScript(spell_isle_gate_companion);
+
+    void HandleSummon(SpellEffIndex effIndex)
+    {
+        Player* player = GetCaster()->ToPlayer();
+        if (!player)
+            return;
+
+        std::list<Creature*> companions;
+        player->GetCreatureListWithEntryInGrid(companions, GetSpellInfo()->GetEffect(effIndex)->MiscValue);
+        for (Creature* actor : companions)
+        {
+            if (!actor->IsSummon() || actor->ToTempSummon()->GetSummonerGUID() != player->GetGUID())
+                continue;
+
+            if (actor->IsAlive() && player->IsWithinDistInMap(actor, 50.0f))
+                PreventHitDefaultEffect(effIndex);
+            else
+                actor->DespawnOrUnsummon();
+        }
+    }
+
+    void Register() override
+    {
+        OnEffectHit += SpellEffectFn(spell_isle_gate_companion::HandleSummon, EFFECT_0, SPELL_EFFECT_SUMMON);
+    }
+};
+
+static void DismissGateCompanions(Player* player)
+{
+    for (uint32 entry : { NPC_AYSA_GATE, NPC_JI_GATE, NPC_JOJO_GATE })
+        DismissIsleSummons(player, entry);
 }
 
 enum IsleBalloon
@@ -2436,6 +2479,10 @@ public:
             case QUEST_SUFFERING_OF_SHEN_ZIN_SU:
                 if (status == QUEST_STATUS_NONE && player->GetVehicleBase() && player->GetVehicleBase()->GetEntry() == NPC_FLYING_BALLOON)
                     player->ExitVehicle();
+                break;
+            case QUEST_BIDDEN_TO_GREATNESS:
+                if (status == QUEST_STATUS_NONE)
+                    DismissGateCompanions(player);
                 break;
             case QUEST_RISKING_IT_ALL:
                 if (status == QUEST_STATUS_NONE)
@@ -2720,6 +2767,8 @@ public:
                 DismissIsleSummons(player, NPC_MASTER_SHANG_ESCORT);
             if (player->HasAura(SPELL_SUMMON_SHANG_WISDOM))
                 DismissIsleSummons(player, NPC_SHANG_WISDOM);
+            if (player->FindQuestSlot(QUEST_BIDDEN_TO_GREATNESS) < MAX_QUEST_LOG_SIZE)
+                DismissGateCompanions(player);
             if (player->GetQuestStatus(QUEST_RISKING_IT_ALL) == QUEST_STATUS_INCOMPLETE)
             {
                 DismissIsleSummons(player, NPC_AYSA_SHIP);
@@ -2777,6 +2826,7 @@ void AddSC_the_wandering_isle()
     new q_wandering_isle_escort();
     new q_wandering_isle_departure();
     RegisterCreatureAI(npc_tushui_companion);
+    RegisterSpellScript(spell_isle_gate_companion);
     new player_wandering_isle();
     new at_cave_of_meditation();
     RegisterSpellScript(spell_summon_troublemaker);

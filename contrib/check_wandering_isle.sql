@@ -61,7 +61,7 @@ WITH route (quest_id, starters, enders, prev_id, next_id, quest_group, class_mas
     UNION ALL SELECT 29789, '55672', '55672', 29787, 29790, -29788, 0, 0, '' -- Small, But Significant
     UNION ALL SELECT 29790, '55672', '56662', 0, 0, 0, 0, 106623, 'q_wandering_isle_escort' -- Passing Wisdom
     UNION ALL SELECT 29791, '56662', '56012', 29790, 0, 0, 0, 0, 'q_wandering_isle_escort' -- The Suffering of Shen-zin Su
-    UNION ALL SELECT 29792, '56012', '55943', 29791, 0, 0, 0, 0, '' -- Bidden to Greatness
+    UNION ALL SELECT 29792, '56012', '55943', 29791, 0, 0, 0, 0, 'q_wandering_isle_escort' -- Bidden to Greatness
     UNION ALL SELECT 30591, '55943', '55943', 29792, 30589, -30591, 0, 0, '' -- Preying on the Predators
     UNION ALL SELECT 29795, '60042', '60042', 29792, 30589, -30591, 0, 0, '' -- Stocking Stalks
     UNION ALL SELECT 30589, '60042', '60055', 0, 0, 0, 0, 0, '' -- Wrecking the Wreck
@@ -115,6 +115,7 @@ WITH bindings (spell_id, script) AS
     SELECT 116421, 'spell_meditation_timer_bar'
     UNION ALL SELECT 108936, 'spell_li_fei_flying_shadow_kick'
     UNION ALL SELECT 105002, 'spell_isle_balloon_ride'
+    UNION ALL SELECT 115334, 'spell_isle_gate_companion'
     UNION ALL SELECT 117783, 'spell_healing_shenzin_su'
 )
 SELECT b.spell_id, b.script AS missing_script
