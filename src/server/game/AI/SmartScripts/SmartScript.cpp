@@ -72,10 +72,10 @@ SmartScript::~SmartScript()
 bool SmartScript::IsSmart(Creature* c /*= NULL*/)
 {
     bool smart = true;
-    if (c && c->GetAIName() != "SmartAI")
+    if (c && !dynamic_cast<SmartAI*>(c->AI()))
         smart = false;
 
-    if (!me || me->GetAIName() != "SmartAI")
+    if (!me || !dynamic_cast<SmartAI*>(me->AI()))
         smart = false;
 
     if (!smart)
@@ -2593,6 +2593,38 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
                     playerTarget->GetSceneMgr().CancelSceneBySceneId(e.action.scene.sceneId);
 
             delete targets;
+            break;
+        }
+        case SMART_ACTION_SET_MOVEMENT_SPEED:
+        {
+            // The fractional parameter contains decimal digits, e.g. 1, 75
+            // denotes an absolute speed of 1.75 yards per second.
+            float fraction = float(e.action.movementSpeed.speedFraction);
+            while (fraction >= 1.0f)
+                fraction /= 10.0f;
+
+            float speed = float(e.action.movementSpeed.speedInteger) + fraction;
+            if (ObjectList* targets = GetTargets(e, unit))
+            {
+                for (WorldObject* target : *targets)
+                    if (Creature* creature = target->ToCreature())
+                        creature->SetSpeed(UnitMoveType(e.action.movementSpeed.movementType), speed);
+
+                delete targets;
+            }
+            break;
+        }
+        case SMART_ACTION_PLAY_SPELL_VISUAL_KIT:
+        {
+            if (ObjectList* targets = GetTargets(e, unit))
+            {
+                for (WorldObject* target : *targets)
+                    if (Unit* targetUnit = target->ToUnit())
+                        targetUnit->SendPlaySpellVisualKit(e.action.spellVisualKit.spellVisualKitId,
+                            e.action.spellVisualKit.kitType, e.action.spellVisualKit.duration);
+
+                delete targets;
+            }
             break;
         }
         default:

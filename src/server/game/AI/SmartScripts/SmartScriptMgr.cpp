@@ -213,7 +213,7 @@ void SmartAIMgr::LoadSmartAIFromDB()
                 continue;
             }
 
-            if (creatureInfo->AIName != "SmartAI")
+            if (creatureInfo->AIName != "SmartAI" && sObjectMgr->GetScriptName(creature->ScriptId) != "SmartAI")
             {
                 TC_LOG_ERROR("sql.sql", "SmartAIMgr::LoadSmartAIFromDB: Creature entry (%u) guid (" SI64FMTD ") is not using SmartAI, skipped loading.", creature->id, -temp.entryOrGuid);
                 continue;
@@ -1401,6 +1401,21 @@ bool SmartAIMgr::IsEventValid(SmartScriptHolder& e)
 
             break;
         }
+        case SMART_ACTION_SET_MOVEMENT_SPEED:
+            if (e.action.movementSpeed.movementType >= MAX_MOVE_TYPE ||
+                (!e.action.movementSpeed.speedInteger && !e.action.movementSpeed.speedFraction))
+            {
+                TC_LOG_ERROR("sql.sql", "SmartScript: Entry " SI64FMTD " event %u has invalid movement type or speed, skipped", e.entryOrGuid, e.event_id);
+                return false;
+            }
+            break;
+        case SMART_ACTION_PLAY_SPELL_VISUAL_KIT:
+            if (!e.action.spellVisualKit.spellVisualKitId)
+            {
+                TC_LOG_ERROR("sql.sql", "SmartScript: Entry " SI64FMTD " event %u has no spell visual kit, skipped", e.entryOrGuid, e.event_id);
+                return false;
+            }
+            break;
         case SMART_ACTION_FOLLOW:
         case SMART_ACTION_SET_ORIENTATION:
         case SMART_ACTION_STORE_TARGET_LIST:

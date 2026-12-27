@@ -1065,6 +1065,8 @@ public:
 
 void AddSC_SmartScripts()
 {
+    // Allow an individual spawn to use SmartAI without changing its shared template.
+    RegisterCreatureAI(SmartAI);
     new SmartTrigger();
     new SmartScene();
 }
