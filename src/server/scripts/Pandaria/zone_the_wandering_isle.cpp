@@ -24,6 +24,7 @@
 #include "GridNotifiersImpl.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
+#include "ObjectMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellMgr.h"
 #include "TemporarySummon.h"
@@ -2314,6 +2315,90 @@ static void DismissIsleSummons(Player* player, uint32 entry)
             summon->DespawnOrUnsummon();
 }
 
+enum IsleBalloon
+{
+    QUEST_SUFFERING_OF_SHEN_ZIN_SU = 29791,
+    OBJECTIVE_BOARD_BALLOON        = 263980,
+    NPC_FLYING_BALLOON             = 55649,
+    NPC_AYSA_ON_BALLOON            = 56661,
+    SPELL_ISLE_BALLOON_RIDE        = 105002,
+    AREA_OVER_THE_SEA              = 5941
+};
+
+static void RecoverIsleBalloon(Player* player, bool login)
+{
+    if (!player->IsInWorld() || player->GetMapId() != MAP_WANDERING_ISLE || player->IsBeingTeleported() ||
+        player->GetVehicle() || player->GetSession()->PlayerLogout())
+        return;
+
+    QuestStatus status = player->GetQuestStatus(QUEST_SUFFERING_OF_SHEN_ZIN_SU);
+    if (status == QUEST_STATUS_INCOMPLETE)
+    {
+        QuestObjective const* boarding = sObjectMgr->GetQuestObjective(OBJECTIVE_BOARD_BALLOON);
+        if (!boarding || (!player->IsQuestObjectiveComplete(*boarding) && !player->HasAura(SPELL_ISLE_BALLOON_RIDE)))
+            return;
+
+        // The first objective hides the launch site. The old balloon must
+        // not be able to grant the second objective without its passenger.
+        player->SetQuestObjectiveData(*boarding, 0);
+        DismissIsleSummons(player, NPC_FLYING_BALLOON);
+        DismissIsleSummons(player, NPC_AYSA_ON_BALLOON);
+        player->RemoveAura(SPELL_ISLE_BALLOON_RIDE);
+        PhasingHandler::OnConditionChange(player);
+        if (player->IsAlive())
+            player->NearTeleportTo({ 911.72f, 4558.0f, 231.05f, 0.96f });
+    }
+    else if (status == QUEST_STATUS_COMPLETE && player->IsAlive())
+    {
+        // The turtle speaks over the sea, several waypoints before landing.
+        // Preserve that credit and land at the temple if the ride is lost.
+        if (login && !player->HasAura(SPELL_ISLE_BALLOON_RIDE) && player->GetAreaId() != AREA_OVER_THE_SEA)
+            return;
+
+        player->RemoveAura(SPELL_ISLE_BALLOON_RIDE);
+        if (!player->IsWithinDist2d(745.19f, 3664.53f, 12.0f))
+        {
+            DismissIsleSummons(player, NPC_FLYING_BALLOON);
+            DismissIsleSummons(player, NPC_AYSA_ON_BALLOON);
+            player->NearTeleportTo({ 745.19f, 3664.53f, 194.05f, 6.0f });
+        }
+    }
+}
+
+class spell_isle_balloon_ride : public AuraScript
+{
+    PrepareAuraScript(spell_isle_balloon_ride);
+
+    // PassengerRemoved runs inside Unit::_ExitVehicle, before the exit
+    // spline is installed. Defer relocation until the player has detached.
+    class CheckLanding : public BasicEvent
+    {
+    public:
+        explicit CheckLanding(Player* player) : _player(player) { }
+
+        bool Execute(uint64 /*time*/, uint32 /*diff*/) override
+        {
+            RecoverIsleBalloon(_player, false);
+            return true;
+        }
+
+    private:
+        Player* _player;
+    };
+
+    void OnRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (Player* player = GetTarget()->ToPlayer())
+            if (player->IsInWorld() && !player->GetSession()->PlayerLogout())
+                player->m_Events.AddEvent(new CheckLanding(player), player->m_Events.CalculateTime(250));
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_isle_balloon_ride::OnRemove, EFFECT_1, SPELL_AURA_MOD_INVISIBILITY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
 class q_wandering_isle_departure : public QuestScript
 {
 public:
@@ -2420,7 +2505,7 @@ private:
     // TDB 735 has the templates for these speakers but no capital spawns.
     static Creature* SummonSpeaker(Player* player, uint32 entry, Position const& position)
     {
-        Creature* actor = player->SummonCreature(entry, position, TEMPSUMMON_TIMED_DESPAWN, 30000, true);
+        Creature* actor = player->SummonCreature(entry, position, TEMPSUMMON_TIMED_DESPAWN, 30000, 0, true);
         if (actor)
         {
             actor->SetReactState(REACT_PASSIVE);
@@ -2531,6 +2616,8 @@ public:
         if (player->GetMapId() != MAP_WANDERING_ISLE)
             return;
 
+        RecoverIsleBalloon(player, true);
+
         // A disconnect between the saved choice and the end of the movie
         // can leave a faction character on the island without an exit.
         if (player->GetQuestStatus(QUEST_A_NEW_FATE) == QUEST_STATUS_COMPLETE)
@@ -2626,4 +2713,5 @@ void AddSC_the_wandering_isle()
     RegisterSpellScript(spell_pandaren_faction_choice);
     RegisterAuraScript(spell_faction_choice_trigger);
     RegisterAuraScript(spell_balloon_exit_timer);
+    RegisterAuraScript(spell_isle_balloon_ride);
 }
