@@ -2041,6 +2041,8 @@ void SpellMgr::LoadSpellAreas()
     uint32 oldMSTime = getMSTime();
 
     mSpellAreaMap.clear();                                  // need for reload case
+    mSpellAreaForAreaMap.clear();
+    mSpellAreaForQuestAreaMap.clear();
     mSpellAreaForQuestMap.clear();
     mSpellAreaForQuestEndMap.clear();
     mSpellAreaForAuraMap.clear();
@@ -2220,7 +2222,7 @@ void SpellMgr::LoadSpellAreas()
         if (spellArea.areaId && spellArea.questStart)
             mSpellAreaForQuestAreaMap.insert(SpellAreaForQuestAreaMap::value_type(std::pair<uint32, uint32>(spellArea.areaId, spellArea.questStart), sa));
 
-        if (spellArea.areaId && spellArea.questEnd)
+        if (spellArea.areaId && spellArea.questEnd && spellArea.questEnd != spellArea.questStart)
             mSpellAreaForQuestAreaMap.insert(SpellAreaForQuestAreaMap::value_type(std::pair<uint32, uint32>(spellArea.areaId, spellArea.questEnd), sa));
 
         ++count;

@@ -16267,19 +16267,30 @@ void Player::SendQuestUpdate(uint32 questId)
     uint32 zone = 0, area = 0;
     GetZoneAndAreaId(zone, area);
 
-    SpellAreaForQuestAreaMapBounds saBounds = sSpellMgr->GetSpellAreaForQuestAreaMapBounds(area, questId);
-
-    if (saBounds.first != saBounds.second)
+    // A quest can change a zone-wide phase while the player is in a subzone
+    // (for example the Realm of Shadows at Death's Breach).
+    auto updateSpellAreas = [this, zone, area, questId](uint32 areaId)
     {
-        for (SpellAreaForQuestAreaMap::const_iterator itr = saBounds.first; itr != saBounds.second; ++itr)
+        auto bounds = sSpellMgr->GetSpellAreaForQuestAreaMapBounds(areaId, questId);
+        for (auto itr = bounds.first; itr != bounds.second; ++itr)
         {
-            if (itr->second->flags & SPELL_AREA_FLAG_AUTOREMOVE && !itr->second->IsFitToRequirements(this, zone, area))
-                RemoveAurasDueToSpell(itr->second->spellId);
-            else if (itr->second->flags & SPELL_AREA_FLAG_AUTOCAST && !(itr->second->flags & SPELL_AREA_FLAG_IGNORE_AUTOCAST_ON_QUEST_STATUS_CHANGE))
-                if (!HasAura(itr->second->spellId))
-                    CastSpell(this, itr->second->spellId, true);
+            SpellArea const* rule = itr->second;
+            if (rule->IsFitToRequirements(this, zone, area))
+            {
+                if ((rule->flags & SPELL_AREA_FLAG_AUTOCAST) && !(rule->flags & SPELL_AREA_FLAG_IGNORE_AUTOCAST_ON_QUEST_STATUS_CHANGE) && !HasAura(rule->spellId))
+                    CastSpell(this, rule->spellId, true);
+            }
+            else if ((rule->flags & SPELL_AREA_FLAG_AUTOREMOVE) && HasAura(rule->spellId))
+            {
+                // Another spell_area row can still allow this aura here.
+                if (sSpellMgr->AssertSpellInfo(rule->spellId)->CheckLocation(GetMapId(), zone, area, this) != SPELL_CAST_OK)
+                    RemoveAurasDueToSpell(rule->spellId);
+            }
         }
-    }
+    };
+    updateSpellAreas(area);
+    if (zone != area)
+        updateSpellAreas(zone);
 
     UpdateForQuestWorldObjects();
     PhasingHandler::OnConditionChange(this);
