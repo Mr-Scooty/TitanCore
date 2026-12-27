@@ -64,7 +64,11 @@ void FleeingMovementGenerator<T>::_setTargetLocation(T* owner)
     PathGenerator path(owner);
     path.SetPathLengthLimit(30.0f);
     bool result = path.CalculatePath(x, y, z);
-    if (!result || (path.GetPathType() & PATHFIND_NOPATH))
+    // A fleeing civilian can hit a wall and get a path back to its
+    // starting position. Pick another direction instead of launching a
+    // segment shorter than the minimum accepted by MoveSpline.
+    if (!result || (path.GetPathType() & PATHFIND_NOPATH) ||
+        (path.GetPath().size() == 2 && (path.GetPath().front() - path.GetPath().back()).length() < 0.1f))
     {
         i_nextCheckTime.Reset(100);
         return;

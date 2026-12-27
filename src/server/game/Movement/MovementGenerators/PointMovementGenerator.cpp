@@ -39,6 +39,11 @@ void PointMovementGenerator<T>::DoInitialize(T* unit)
     if (id == EVENT_CHARGE_PREPATH)
         return;
 
+    // A scripted point can coincide with the end of the preceding path.
+    // Keep the generator so DoFinalize still sends the arrival notification.
+    if (!i_faceTarget && !i_spellEffectExtra && unit->movespline->Finalized() && unit->IsInDist(i_x, i_y, i_z, 0.1f))
+        return;
+
     Movement::MoveSplineInit init(unit);
     init.MoveTo(i_x, i_y, i_z, m_generatePath);
     if (speed > 0.0f)

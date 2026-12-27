@@ -102,12 +102,21 @@ void TargetedMovementGeneratorMedium<T, D>::_setTargetLocation(T* owner, bool up
     bool forceDest = (owner->GetTypeId() == TYPEID_UNIT && owner->ToCreature()->IsPet()
         && owner->HasUnitState(UNIT_STATE_FOLLOW));
 
-    // Ground projection on slopes can put the pet outside the 3D follow radius
-    // even when it has reached the exact point. A spline needs at least 0.1 yd.
-    if (owner->HasUnitState(UNIT_STATE_FOLLOW) && owner->movespline->Finalized() && owner->IsInDist(x, y, z, 0.1f))
+    // A follower on a slope can reach its projected destination while still
+    // outside the 3D follow radius. During a speed change the spline position
+    // can be ahead of the last map update. Check the same start as Launch().
+    if (owner->HasUnitState(UNIT_STATE_FOLLOW))
     {
-        i_recalculateTravel = false;
-        return;
+        bool arrived = owner->movespline->Finalized() ? owner->IsInDist(x, y, z, 0.1f) :
+            (owner->GetTransGUID().IsEmpty() && !owner->movespline->onTransport &&
+                (owner->movespline->ComputePosition() - G3D::Vector3(x, y, z)).length() < 0.1f);
+        if (arrived)
+        {
+            if (!owner->movespline->Finalized())
+                owner->StopMoving();
+            i_recalculateTravel = false;
+            return;
+        }
     }
 
     bool result = i_path->CalculatePath(x, y, z, forceDest);
