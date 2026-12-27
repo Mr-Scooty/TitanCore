@@ -308,6 +308,11 @@ uint32 Player::GetPowerIndex(Powers power) const
 
 void Player::UpdateMaxPower(Powers power)
 {
+    // The active encounter aura owns this bar's maximum. Rebuilding class
+    // stats (for example on level-up) would otherwise clamp its progress to 0.
+    if (power == POWER_ALTERNATE_POWER && HasAuraType(SPELL_AURA_ENABLE_ALT_POWER))
+        return;
+
     uint32 powerIndex = GetPowerIndex(power);
     if (powerIndex == MAX_POWERS || powerIndex >= MAX_POWERS_PER_CLASS)
         return;
