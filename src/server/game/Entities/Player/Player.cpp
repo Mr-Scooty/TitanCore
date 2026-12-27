@@ -21017,6 +21017,14 @@ void Player::_SaveSpells(SQLTransaction& trans)
 
     for (PlayerSpellMap::iterator itr = m_spells.begin(); itr != m_spells.end();)
     {
+        // The granting aura owns a temporary spell. Preserve its state so it
+        // can still be removed after an autosave or a map transfer.
+        if (itr->second->state == PLAYERSPELL_TEMPORARY)
+        {
+            ++itr;
+            continue;
+        }
+
         if (itr->second->state == PLAYERSPELL_REMOVED || itr->second->state == PLAYERSPELL_CHANGED)
         {
             stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_SPELL_BY_SPELL);

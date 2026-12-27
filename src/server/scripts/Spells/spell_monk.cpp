@@ -244,7 +244,16 @@ class spell_monk_zen_pilgrimage_aura : public AuraScript
     void OnApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
     {
         if (Player* player = GetTarget()->ToPlayer())
+        {
+            // Death Gate can also store a departure point at the Peak.
+            if (player->getClass() != CLASS_MONK)
+            {
+                Remove();
+                return;
+            }
+
             player->AddTemporarySpell(SPELL_MONK_ZEN_RETURN);
+        }
     }
 
     void OnRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
@@ -252,7 +261,10 @@ class spell_monk_zen_pilgrimage_aura : public AuraScript
         if (Player* player = GetTarget()->ToPlayer())
         {
             player->RemoveTemporarySpell(SPELL_MONK_ZEN_RETURN);
-            player->RemoveAurasDueToSpell(SPELL_MONK_ZEN_STORAGE);
+            // Loading the storage aura at the Peak also applies Return via
+            // spell_area. The saved copy then replaces it during login.
+            if (player->getClass() == CLASS_MONK && !player->IsLoading())
+                player->RemoveAurasDueToSpell(SPELL_MONK_ZEN_STORAGE);
         }
     }
 
