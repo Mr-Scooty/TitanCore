@@ -21,7 +21,10 @@
  */
 
 #include "ScriptMgr.h"
+#include "CellImpl.h"
+#include "GridNotifiersImpl.h"
 #include "MapManager.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -34,6 +37,8 @@
 
 enum MonkSpells
 {
+    SPELL_MONK_BLACKOUT_KICK                            = 100784,
+    SPELL_MONK_BLACKOUT_KICK_EXTRA                      = 228649,
     SPELL_MONK_BREWMASTER                               = 137023,
     SPELL_MONK_COMBAT_CONDITIONING                      = 128595,
     SPELL_MONK_CRACKLING_JADE_LIGHTNING_CHANNEL         = 117952,
@@ -46,12 +51,18 @@ enum MonkSpells
     SPELL_MONK_MORTAL_WOUNDS                            = 115804,
     SPELL_MONK_PROVOKE_AOE                              = 118635,
     SPELL_MONK_PROVOKE_SINGLE_TARGET                    = 116189,
+    SPELL_MONK_RENEWING_MIST_HOT                        = 119611,
+    SPELL_MONK_RISING_SUN_KICK                          = 107428,
     SPELL_MONK_ROLL_BACKWARD                            = 109131,
     SPELL_MONK_ROLL_FORWARD                             = 107427,
+    SPELL_MONK_SOOTHING_MIST                            = 115175,
+    SPELL_MONK_SOOTHING_MIST_PASSIVE                    = 193884,
     SPELL_MONK_STAGGER_DAMAGE                           = 124255,
     SPELL_MONK_STAGGER_HEAVY                            = 124273,
     SPELL_MONK_STAGGER_LIGHT                            = 124275,
     SPELL_MONK_STAGGER_MODERATE                         = 124274,
+    SPELL_MONK_TEACHINGS                                = 116645,
+    SPELL_MONK_TEACHINGS_STACK                          = 202090,
     SPELL_MONK_TIGER_PALM                               = 100780,
     SPELL_MONK_ZEN_RETURN                               = 126895,
     SPELL_MONK_ZEN_RETURN_AURA                          = 126896,
@@ -605,6 +616,209 @@ class spell_monk_stagger_damage : public AuraScript
     }
 };
 
+namespace
+{
+    // The monk's event queue owns this event. A target can leave the map or
+    // die between successive kicks, so look it up again before each cast.
+    class MonkFollowupCast : public BasicEvent
+    {
+    public:
+        MonkFollowupCast(Unit* caster, Unit* target, uint32 spell) :
+            _caster(caster), _target(target->GetGUID()), _spell(spell) { }
+
+        bool Execute(uint64 /*time*/, uint32 /*diff*/) override
+        {
+            if (!_caster->IsInWorld() || !_caster->IsAlive())
+                return true;
+
+            Unit* target = ObjectAccessor::GetUnit(*_caster, _target);
+            if (!target || !target->IsAlive() || !_caster->IsWithinLOSInMap(target))
+                return true;
+
+            if (_spell == SPELL_MONK_SOOTHING_MIST)
+            {
+                if (!_caster->HasAura(SPELL_MONK_SOOTHING_MIST_PASSIVE) || !_caster->IsValidAssistTarget(target) ||
+                    _caster->IsNonMeleeSpellCast(false) || _caster->isMoving())
+                    return true;
+            }
+            else if (!_caster->IsValidAttackTarget(target) || !_caster->IsWithinMeleeRange(target))
+                return true;
+
+            _caster->CastSpell(target, _spell, true);
+            return true;
+        }
+
+    private:
+        Unit* _caster;
+        ObjectGuid _target;
+        uint32 _spell;
+    };
+}
+
+// 193884 - Soothing Mist follows a successful single-target heal.
+class spell_monk_soothing_mist : public SpellScript
+{
+    PrepareSpellScript(spell_monk_soothing_mist);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_SOOTHING_MIST_PASSIVE, SPELL_MONK_SOOTHING_MIST });
+    }
+
+    void StartChannel()
+    {
+        Unit* caster = GetCaster();
+        if (GetHitUnit() == GetExplTargetUnit() && caster->HasAura(SPELL_MONK_SOOTHING_MIST_PASSIVE))
+        {
+            // Starting a new channel inside the original cast would interrupt it.
+            caster->m_Events.AddEvent(new MonkFollowupCast(caster, GetHitUnit(), SPELL_MONK_SOOTHING_MIST),
+                caster->m_Events.CalculateTime(1));
+        }
+    }
+
+    void Register() override
+    {
+        AfterHit += SpellHitFn(spell_monk_soothing_mist::StartChannel);
+    }
+};
+
+// 116645 - Teachings of the Monastery
+class spell_monk_teachings_of_the_monastery : public SpellScript
+{
+    PrepareSpellScript(spell_monk_teachings_of_the_monastery);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_TEACHINGS, SPELL_MONK_TEACHINGS_STACK, SPELL_MONK_BLACKOUT_KICK_EXTRA,
+            SPELL_MONK_RISING_SUN_KICK });
+    }
+
+    void HandleHit()
+    {
+        Unit* caster = GetCaster();
+        AuraEffect const* teachings = caster->GetAuraEffect(SPELL_MONK_TEACHINGS, EFFECT_0);
+        if (!teachings)
+            return;
+
+        if (GetSpellInfo()->Id == SPELL_MONK_TIGER_PALM)
+        {
+            caster->CastSpell(caster, SPELL_MONK_TEACHINGS_STACK, true);
+            return;
+        }
+
+        if (GetSpellInfo()->Id == SPELL_MONK_BLACKOUT_KICK)
+        {
+            if (Aura* stacks = caster->GetAura(SPELL_MONK_TEACHINGS_STACK))
+            {
+                for (uint32 i = 1; i <= stacks->GetStackAmount(); ++i)
+                    caster->m_Events.AddEvent(new MonkFollowupCast(caster, GetHitUnit(), SPELL_MONK_BLACKOUT_KICK_EXTRA),
+                        caster->m_Events.CalculateTime(i * 100));
+                stacks->Remove();
+            }
+        }
+
+        // The initial kick and each additional hit roll separately.
+        if (roll_chance_i(teachings->GetAmount()))
+            caster->GetSpellHistory()->ResetCharges(sSpellMgr->AssertSpellInfo(SPELL_MONK_RISING_SUN_KICK)->ChargeCategoryId);
+    }
+
+    void Register() override
+    {
+        AfterHit += SpellHitFn(spell_monk_teachings_of_the_monastery::HandleHit);
+    }
+};
+
+namespace
+{
+    bool TransferRenewingMist(Unit* caster, Unit* from, Aura* mist)
+    {
+        if (mist->GetDuration() <= 0)
+            return false;
+
+        float const range = 20.0f;
+        std::list<Unit*> allies;
+        Trinity::AnyFriendlyUnitInObjectRangeCheck check(from, caster, range);
+        Trinity::UnitListSearcher<Trinity::AnyFriendlyUnitInObjectRangeCheck> searcher(from, allies, check);
+        Cell::VisitAllObjects(from, searcher, range);
+
+        Unit* next = nullptr;
+        for (Unit* ally : allies)
+        {
+            if (ally == from || ally->IsFullHealth() || ally->HasAura(SPELL_MONK_RENEWING_MIST_HOT, caster->GetGUID()) ||
+                !caster->IsValidAssistTarget(ally) || !from->IsWithinLOSInMap(ally))
+                continue;
+
+            if (!next || ally->GetHealthPct() < next->GetHealthPct())
+                next = ally;
+        }
+
+        if (!next)
+            return false;
+
+        caster->CastSpell(next, SPELL_MONK_RENEWING_MIST_HOT, true);
+        if (Aura* transferred = next->GetAura(SPELL_MONK_RENEWING_MIST_HOT, caster->GetGUID()))
+        {
+            transferred->SetDuration(mist->GetDuration());
+            transferred->GetEffect(EFFECT_0)->SetPeriodicTimer(mist->GetEffect(EFFECT_0)->GetPeriodicTimer());
+            mist->Remove();
+            return true;
+        }
+
+        return false;
+    }
+}
+
+// 115151 - Renewing Mist
+class spell_monk_renewing_mist : public SpellScript
+{
+    PrepareSpellScript(spell_monk_renewing_mist);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_RENEWING_MIST_HOT });
+    }
+
+    void HandleMist(SpellEffIndex /*effIndex*/)
+    {
+        Unit* caster = GetCaster();
+        Unit* target = GetHitUnit();
+        if (Aura* mist = target->GetAura(SPELL_MONK_RENEWING_MIST_HOT, caster->GetGUID()))
+            TransferRenewingMist(caster, target, mist);
+
+        caster->CastSpell(target, SPELL_MONK_RENEWING_MIST_HOT, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_monk_renewing_mist::HandleMist, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// 119611 - Renewing Mist. Check effective healing after absorbs and crits.
+class spell_monk_renewing_mist_hot : public AuraScript
+{
+    PrepareAuraScript(spell_monk_renewing_mist_hot);
+
+    bool CheckOverheal(ProcEventInfo& eventInfo)
+    {
+        HealInfo const* heal = eventInfo.GetHealInfo();
+        return heal && heal->GetSpellInfo() == GetSpellInfo() && heal->GetHealer()->GetGUID() == GetCasterGUID() &&
+            heal->GetHeal() > heal->GetEffectiveHeal();
+    }
+
+    void HandleOverheal(ProcEventInfo& eventInfo)
+    {
+        PreventDefaultAction();
+        TransferRenewingMist(eventInfo.GetActor(), GetTarget(), GetAura());
+    }
+
+    void Register() override
+    {
+        DoCheckProc += AuraCheckProcFn(spell_monk_renewing_mist_hot::CheckOverheal);
+        OnProc += AuraProcFn(spell_monk_renewing_mist_hot::HandleOverheal);
+    }
+};
+
 void AddSC_monk_spell_scripts()
 {
     RegisterAuraScript(spell_monk_crackling_jade_lightning_knockback_proc_aura);
@@ -621,4 +835,8 @@ void AddSC_monk_spell_scripts()
     RegisterSpellScript(spell_monk_ironskin_brew);
     RegisterAuraScript(spell_monk_stagger);
     RegisterAuraScript(spell_monk_stagger_damage);
+    RegisterSpellScript(spell_monk_soothing_mist);
+    RegisterSpellScript(spell_monk_teachings_of_the_monastery);
+    RegisterSpellScript(spell_monk_renewing_mist);
+    RegisterAuraScript(spell_monk_renewing_mist_hot);
 }
