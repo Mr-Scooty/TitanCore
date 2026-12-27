@@ -27,6 +27,8 @@
 #include "Player.h"
 #include "VehicleDefines.h"
 
+static constexpr float PetFollowSize = 1.0f;
+
 template<class T, typename D>
 void TargetedMovementGeneratorMedium<T, D>::_setTargetLocation(T* owner, bool updateDestination)
 {
@@ -65,16 +67,11 @@ void TargetedMovementGeneratorMedium<T, D>::_setTargetLocation(T* owner, bool up
             float dist;
             float size;
 
-            // Pets need special handling.
-            // We need to subtract GetObjectSize() because it gets added back further down the chain
-            //  and that makes pets too far away. Subtracting it allows pets to properly
-            //  be (GetCombatReach() + i_offset) away.
-            // Only applies when i_target is pet's owner otherwise pets and mobs end up
-            //   doing a "dance" while fighting
+            // Use a fixed separation for player pets regardless of their combat reach.
             if (owner->IsPet() && i_target->GetTypeId() == TYPEID_PLAYER)
             {
-                dist = 1.0f; //i_target->GetCombatReach();
-                size = 1.0f; //i_target->GetCombatReach() - i_target->GetObjectSize();
+                dist = 1.0f;
+                size = PetFollowSize;
             }
             else
             {
@@ -104,6 +101,14 @@ void TargetedMovementGeneratorMedium<T, D>::_setTargetLocation(T* owner, bool up
     // allow pets to use shortcut if no path found when following their master
     bool forceDest = (owner->GetTypeId() == TYPEID_UNIT && owner->ToCreature()->IsPet()
         && owner->HasUnitState(UNIT_STATE_FOLLOW));
+
+    // Ground projection on slopes can put the pet outside the 3D follow radius
+    // even when it has reached the exact point. A spline needs at least 0.1 yd.
+    if (forceDest && owner->movespline->Finalized() && owner->IsInDist(x, y, z, 0.1f))
+    {
+        i_recalculateTravel = false;
+        return;
+    }
 
     bool result = i_path->CalculatePath(x, y, z, forceDest);
     if (!result || (i_path->GetPathType() & PATHFIND_NOPATH))
@@ -173,7 +178,11 @@ bool TargetedMovementGeneratorMedium<T, D>::DoUpdate(T* owner, uint32 time_diff)
         float allowed_dist = 0.0f;
 
         if (owner->IsPet() && (owner->GetCharmerOrOwnerGUID() == i_target->GetGUID()))
-            allowed_dist = 1.0f; // pet following owner
+        {
+            // GetClosePoint adds both size and offset to the player's radius.
+            // Allow a little slack so a stationary pet doesn't repath every 100 ms.
+            allowed_dist = i_offset && i_target->GetTypeId() == TYPEID_PLAYER ? PetFollowSize + i_offset + CONTACT_DISTANCE : 1.0f;
+        }
         else
             allowed_dist = owner->GetCombatReach() + sWorld->getRate(RATE_TARGET_POS_RECALCULATION_RANGE);
 
