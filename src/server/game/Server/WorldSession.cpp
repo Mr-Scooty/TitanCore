@@ -865,6 +865,7 @@ void WorldSession::HandleAddonRegisteredPrefixesOpcode(WorldPackets::Chat::ChatR
 
 void WorldSession::SetPlayer(Player* player)
 {
+    _selfQuestOffer = 0;
     _player = player;
 
     // set m_GUID that can be used while player loggined and later until m_playerRecentlyLogout not reset

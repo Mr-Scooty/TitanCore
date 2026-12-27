@@ -123,7 +123,17 @@ void WorldSession::HandleQuestgiverAcceptQuestOpcode(WorldPackets::Quest::QuestG
         return;
     }
 
-    if (Player* playerQuestObject = object->ToPlayer())
+    if (object == _player)
+    {
+        // The follow-up to a remotely turned-in quest can be offered by the
+        // player's own GUID. Only accept the exact quest sent by this session.
+        if (packet.QuestID <= 0 || _selfQuestOffer != uint32(packet.QuestID))
+        {
+            CLOSE_GOSSIP_CLEAR_DIVIDER();
+            return;
+        }
+    }
+    else if (Player* playerQuestObject = object->ToPlayer())
     {
         if ((_player->GetDivider().IsEmpty() && _player->GetDivider() != packet.QuestGiverGUID) || !playerQuestObject->CanShareQuest(packet.QuestID))
         {
@@ -161,7 +171,7 @@ void WorldSession::HandleQuestgiverAcceptQuestOpcode(WorldPackets::Quest::QuestG
             return;
         }
 
-        if (!_player->GetDivider().IsEmpty())
+        if (object != _player && !_player->GetDivider().IsEmpty())
         {
             Player* player = ObjectAccessor::FindPlayer(_player->GetDivider());
             if (player)
@@ -173,6 +183,8 @@ void WorldSession::HandleQuestgiverAcceptQuestOpcode(WorldPackets::Quest::QuestG
 
         if (_player->CanAddQuest(quest, true))
         {
+            if (object == _player)
+                _selfQuestOffer = 0;
             _player->AddQuestAndCheckCompletion(quest, object);
 
             if (quest->HasFlag(QUEST_FLAGS_PARTY_ACCEPT))
@@ -357,15 +369,17 @@ void WorldSession::HandleQuestgiverChooseRewardOpcode(WorldPackets::Quest::Quest
                 if (!creatureQGiver || !sScriptMgr->OnQuestReward(_player, creatureQGiver, quest, packet.ItemChoiceID))
                 {
                     // Send next quest
-                    if (Quest const* nextQuest = _player->GetNextQuest(packet.QuestGiverGUID, quest))
+                    if (Quest const* nextQuest = _player->GetNextQuest(object->GetGUID(), quest))
                     {
                         // Only send the quest to the player if the conditions are met
                         if (_player->CanTakeQuest(nextQuest, false))
                         {
                             if (nextQuest->IsAutoAccept() && _player->CanAddQuest(nextQuest, true))
                                 _player->AddQuestAndCheckCompletion(nextQuest, object);
+                            else if (object == _player)
+                                _selfQuestOffer = nextQuest->GetQuestId();
 
-                            _player->PlayerTalkClass->SendQuestGiverQuestDetails(nextQuest, packet.QuestGiverGUID, true, false);
+                            _player->PlayerTalkClass->SendQuestGiverQuestDetails(nextQuest, object->GetGUID(), true, false);
                         }
                     }
 

@@ -1837,6 +1837,7 @@ class TC_GAME_API WorldSession
         uint32 expireTime;
         bool forceExit;
         ObjectGuid m_currentBankerGUID;
+        uint32 _selfQuestOffer = 0;
 
         std::unique_ptr<BattlePetMgr> _battlePetMgr;
 
