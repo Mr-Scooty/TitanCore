@@ -7,6 +7,7 @@ The project is a fork of [TrinityCore](https://github.com/TrinityCore/TrinityCor
 
 ## Status
 **Pre-alpha**
+
 Aside from modernising the codebase to compile on newer operating systems, this implementation is untested. 
 
 Assume core instatbility, missing or incorrectly implemented content and lots of bugs.
