@@ -595,493 +595,148 @@ public:
 /*######
 ## npc_a_special_surprise
 ######*/
-//used by 29032, 29061, 29065, 29067, 29068, 29070, 29074, 29072, 29073, 29071 but signed for 29032
-enum SpecialSurprise
+namespace
 {
-    SAY_EXEC_START_1            = 0,                 // speech for all
-    SAY_EXEC_START_2            = 1,
-    SAY_EXEC_START_3            = 2,
-    SAY_EXEC_PROG_1             = 3,
-    SAY_EXEC_PROG_2             = 4,
-    SAY_EXEC_PROG_3             = 5,
-    SAY_EXEC_PROG_4             = 6,
-    SAY_EXEC_PROG_5             = 7,
-    SAY_EXEC_PROG_6             = 8,
-    SAY_EXEC_PROG_7             = 9,
-    SAY_EXEC_NAME_1             = 10,
-    SAY_EXEC_NAME_2             = 11,
-    SAY_EXEC_RECOG_1            = 12,
-    SAY_EXEC_RECOG_2            = 13,
-    SAY_EXEC_RECOG_3            = 14,
-    SAY_EXEC_RECOG_4            = 15,
-    SAY_EXEC_RECOG_5            = 16,
-    SAY_EXEC_RECOG_6            = 17,
-    SAY_EXEC_NOREM_1            = 18,
-    SAY_EXEC_NOREM_2            = 19,
-    SAY_EXEC_NOREM_3            = 20,
-    SAY_EXEC_NOREM_4            = 21,
-    SAY_EXEC_NOREM_5            = 22,
-    SAY_EXEC_NOREM_6            = 23,
-    SAY_EXEC_NOREM_7            = 24,
-    SAY_EXEC_NOREM_8            = 25,
-    SAY_EXEC_NOREM_9            = 26,
-    SAY_EXEC_THINK_1            = 27,
-    SAY_EXEC_THINK_2            = 28,
-    SAY_EXEC_THINK_3            = 29,
-    SAY_EXEC_THINK_4            = 30,
-    SAY_EXEC_THINK_5            = 31,
-    SAY_EXEC_THINK_6            = 32,
-    SAY_EXEC_THINK_7            = 33,
-    SAY_EXEC_THINK_8            = 34,
-    SAY_EXEC_THINK_9            = 35,
-    SAY_EXEC_THINK_10           = 36,
-    SAY_EXEC_LISTEN_1           = 37,
-    SAY_EXEC_LISTEN_2           = 38,
-    SAY_EXEC_LISTEN_3           = 39,
-    SAY_EXEC_LISTEN_4           = 40,
-    SAY_PLAGUEFIST              = 41,
-    SAY_EXEC_TIME_1             = 42,
-    SAY_EXEC_TIME_2             = 43,
-    SAY_EXEC_TIME_3             = 44,
-    SAY_EXEC_TIME_4             = 45,
-    SAY_EXEC_TIME_5             = 46,
-    SAY_EXEC_TIME_6             = 47,
-    SAY_EXEC_TIME_7             = 48,
-    SAY_EXEC_TIME_8             = 49,
-    SAY_EXEC_TIME_9             = 50,
-    SAY_EXEC_TIME_10            = 51,
-    SAY_EXEC_WAITING            = 52,
-    EMOTE_DIES                  = 53,
-
-    NPC_PLAGUEFIST              = 29053
+struct PrisonerScene
+{
+    uint32 Entry;
+    uint32 Quest;
+    // Greeting, stand, name, recognition, memories, think, listen, farewell.
+    uint8 Lines[8];
 };
 
-class npc_a_special_surprise : public CreatureScript
+PrisonerScene const Prisoners[] =
 {
-public:
-    npc_a_special_surprise() : CreatureScript("npc_a_special_surprise") { }
+    { 29061, 12742, { 0, 7, 10, 12, 22, 33, 37, 47 } }, // Ellen Stanbridge
+    { 29072, 12748, { 0, 8, 10, 12, 24, 34, 37, 49 } }, // Kug Ironjaw
+    { 29067, 12744, { 1, 4, 10, 14, 19, 31, 38, 44 } }, // Donovan Pulfrost
+    { 29065, 12743, { 0, 7, 10, 12, 23, 28, 37, 48 } }, // Yazmina Oakenthorn
+    { 29071, 12750, { 0, 5, 10, 15, 20, 27, 39, 45 } }, // Antoine Brack
+    { 29032, 12739, { 0, 3, 10, 16, 25, 35, 37, 50 } }, // Malar Bravehorn
+    { 29068, 12745, { 0, 6, 10, 12, 21, 32, 37, 46 } }, // Goby Blastenheimer
+    { 29073, 12749, { 2, 9, 11, 17, 26, 36, 40, 51 } }, // Iggy Darktusk
+    { 49356, 28650, { 0, 1,  2,  3,  4,  5,  6,  7 } }, // Gally Lumpstain
+    { 29074, 12747, { 0, 3, 10, 12, 54, 29, 37, 42 } }, // Lady Eonys
+    { 29070, 12746, { 0, 3, 10, 13, 18, 30, 37, 43 } }, // Valok the Righteous
+    { 49355, 28649, { 0, 1,  2,  3,  4,  5,  6,  7 } }  // Lord Harford
+};
 
-    CreatureAI* GetAI(Creature* creature) const override
+enum PrisonerDialogue
+{
+    NPC_PLAGUEFIST   = 29053,
+    SAY_PLAGUEFIST   = 41,
+    SAY_EXEC_WAITING = 52,
+    EMOTE_DIES       = 53
+};
+}
+
+struct npc_a_special_surprise : public ScriptedAI
+{
+    explicit npc_a_special_surprise(Creature* creature) : ScriptedAI(creature)
     {
-        return new npc_a_special_surpriseAI(creature);
+        for (PrisonerScene const& scene : Prisoners)
+            if (scene.Entry == me->GetEntry())
+            {
+                _scene = &scene;
+                break;
+            }
+
+        me->SetReactState(REACT_PASSIVE);
+        me->SetCorpseDelay(5);
+        me->SetRespawnDelay(30);
     }
 
-    struct npc_a_special_surpriseAI : public ScriptedAI
+    void Reset() override
     {
-        npc_a_special_surpriseAI(Creature* creature) : ScriptedAI(creature)
+        _player.Clear();
+        _step = 0;
+        _timer = 0;
+        me->SetStandState(UNIT_STAND_STATE_KNEEL);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+    }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (!_scene || !_player.IsEmpty() || !who->IsPlayer() || !who->IsAlive() || !me->IsWithinDistInMap(who, INTERACTION_DISTANCE))
+            return;
+
+        if (who->ToPlayer()->GetQuestStatus(_scene->Quest) == QUEST_STATUS_INCOMPLETE)
+            _player = who->GetGUID();
+    }
+
+    void DamageTaken(Unit* attacker, uint32& damage) override
+    {
+        Player* player = attacker ? attacker->GetAffectingPlayer() : nullptr;
+        if (_step < 10 || !player || player->GetGUID() != _player)
+            damage = 0;
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_player.IsEmpty())
+            return;
+
+        Player* player = ObjectAccessor::GetPlayer(*me, _player);
+        if (!player || !player->IsAlive() || !me->IsWithinDistInMap(player, 30.0f) ||
+            player->GetQuestStatus(_scene->Quest) != QUEST_STATUS_INCOMPLETE)
         {
-            Initialize();
+            me->CombatStop(true);
+            Reset();
+            return;
         }
 
-        void Initialize()
+        if (_timer > diff)
         {
-            ExecuteSpeech_Timer = 0;
-            ExecuteSpeech_Counter = 0;
-            PlayerGUID.Clear();
+            _timer -= diff;
+            return;
         }
 
-        uint32 ExecuteSpeech_Timer;
-        uint32 ExecuteSpeech_Counter;
-        ObjectGuid PlayerGUID;
-
-        void Reset() override
+        switch (_step)
         {
-            Initialize();
-
-            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-        }
-
-        bool MeetQuestCondition(Player* player)
-        {
-            switch (me->GetEntry())
-            {
-                case 29061:                                     // Ellen Stanbridge
-                    if (player->GetQuestStatus(12742) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-                case 29072:                                     // Kug Ironjaw
-                    if (player->GetQuestStatus(12748) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-                case 29067:                                     // Donovan Pulfrost
-                    if (player->GetQuestStatus(12744) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-                case 29065:                                     // Yazmina Oakenthorn
-                    if (player->GetQuestStatus(12743) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-                case 29071:                                     // Antoine Brack
-                    if (player->GetQuestStatus(12750) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-                case 29032:                                     // Malar Bravehorn
-                    if (player->GetQuestStatus(12739) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-                case 29068:                                     // Goby Blastenheimer
-                    if (player->GetQuestStatus(12745) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-                case 29073:                                     // Iggy Darktusk
-                    if (player->GetQuestStatus(12749) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-                case 29074:                                     // Lady Eonys
-                    if (player->GetQuestStatus(12747) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-                case 29070:                                     // Valok the Righteous
-                    if (player->GetQuestStatus(12746) == QUEST_STATUS_INCOMPLETE)
-                        return true;
-                    break;
-            }
-
-            return false;
-        }
-
-        void MoveInLineOfSight(Unit* who) override
-
-        {
-            if (!PlayerGUID.IsEmpty() || who->GetTypeId() != TYPEID_PLAYER || !who->IsWithinDist(me, INTERACTION_DISTANCE))
+            case 0:
+                me->SetFacingToObject(player);
+                Talk(_scene->Lines[0], player);
+                break;
+            case 1:
+                me->SetStandState(UNIT_STAND_STATE_STAND);
+                break;
+            case 2:
+            case 3:
+            case 4:
+            case 5:
+            case 6:
+            case 7:
+                Talk(_scene->Lines[_step - 1], player);
+                break;
+            case 8:
+                if (Creature* commander = me->FindNearestCreature(NPC_PLAGUEFIST, 85.0f))
+                    commander->AI()->Talk(SAY_PLAGUEFIST, player);
+                break;
+            case 9:
+                Talk(_scene->Lines[7], player);
+                me->SetStandState(UNIT_STAND_STATE_KNEEL);
+                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+                break;
+            case 10:
+                Talk(SAY_EXEC_WAITING, player);
+                break;
+            case 11:
+                // Missing the execution is not a kill by the player.
+                Talk(EMOTE_DIES);
+                me->setDeathState(JUST_DIED);
+                me->SetHealth(0);
                 return;
-
-            if (MeetQuestCondition(who->ToPlayer()))
-                PlayerGUID = who->GetGUID();
         }
 
-        void UpdateAI(uint32 diff) override
-        {
-            if (!PlayerGUID.IsEmpty() && !me->GetVictim() && me->IsAlive())
-            {
-                if (ExecuteSpeech_Timer <= diff)
-                {
-                    Player* player = ObjectAccessor::GetPlayer(*me, PlayerGUID);
+        _timer = _step >= 9 ? 15000 : 7000;
+        ++_step;
+    }
 
-                    if (!player)
-                    {
-                        Reset();
-                        return;
-                    }
-
-                    /// @todo simplify text's selection
-
-                    switch (player->getRace())
-                    {
-                        case RACE_HUMAN:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_1, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_5, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_1, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_1, player); break;
-                                case 5: Talk(SAY_EXEC_NOREM_5, player); break;
-                                case 6: Talk(SAY_EXEC_THINK_7, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_1, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_6, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                        case RACE_ORC:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_1, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_6, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_1, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_1, player); break;
-                                case 5: Talk(SAY_EXEC_NOREM_7, player); break;
-                                case 6: Talk(SAY_EXEC_THINK_8, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_1, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_8, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                        case RACE_DWARF:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_2, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_2, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_1, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_3, player); break;
-                                case 5: Talk(SAY_EXEC_NOREM_2, player); break;
-                                case 6: Talk(SAY_EXEC_THINK_5, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_2, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_3, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                        case RACE_NIGHTELF:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_1, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_5, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_1, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_1, player); break;
-                                case 5: Talk(SAY_EXEC_NOREM_6, player); break;
-                                case 6: Talk(SAY_EXEC_THINK_2, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_1, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_7, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                        case RACE_UNDEAD_PLAYER:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_1, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_3, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_1, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_4, player); break;
-                                case 5: Talk(SAY_EXEC_NOREM_3, player); break;
-                                case 6: Talk(SAY_EXEC_THINK_1, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_3, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_4, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                        case RACE_TAUREN:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_1, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_1, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_1, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_5, player); break;
-                                case 5: Talk(SAY_EXEC_NOREM_8, player); break;
-                                case 6: Talk(SAY_EXEC_THINK_9, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_1, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_9, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                        case RACE_GNOME:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_1, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_4, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_1, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_1, player); break;
-                                case 5: Talk(SAY_EXEC_NOREM_4, player); break;
-                                case 6: Talk(SAY_EXEC_THINK_6, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_1, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_5, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                        case RACE_TROLL:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_3, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_7, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_2, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_6, player); break;
-                                case 5: Talk(SAY_EXEC_NOREM_9, player); break;
-                                case 6: Talk(SAY_EXEC_THINK_10, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_4, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_10, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                        case RACE_BLOODELF:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_1, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_1, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_1, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_1, player); break;
-                                //case 5: //unknown
-                                case 6: Talk(SAY_EXEC_THINK_3, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_1, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_1, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                        case RACE_DRAENEI:
-                            switch (ExecuteSpeech_Counter)
-                            {
-                                case 0: Talk(SAY_EXEC_START_1, player); break;
-                                case 1: me->SetStandState(UNIT_STAND_STATE_STAND); break;
-                                case 2: Talk(SAY_EXEC_PROG_1, player); break;
-                                case 3: Talk(SAY_EXEC_NAME_1, player); break;
-                                case 4: Talk(SAY_EXEC_RECOG_2, player); break;
-                                case 5: Talk(SAY_EXEC_NOREM_1, player); break;
-                                case 6: Talk(SAY_EXEC_THINK_4, player); break;
-                                case 7: Talk(SAY_EXEC_LISTEN_1, player); break;
-                                case 8:
-                                    if (Creature* Plaguefist = GetClosestCreatureWithEntry(me, NPC_PLAGUEFIST, 85.0f))
-                                        Plaguefist->AI()->Talk(SAY_PLAGUEFIST, player);
-                                    break;
-                                case 9:
-                                    Talk(SAY_EXEC_TIME_2, player);
-                                    me->SetStandState(UNIT_STAND_STATE_KNEEL);
-                                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
-                                    break;
-                                case 10:
-                                    Talk(SAY_EXEC_WAITING, player);
-                                    break;
-                                case 11:
-                                    Talk(EMOTE_DIES);
-                                    me->setDeathState(JUST_DIED);
-                                    me->SetHealth(0);
-                                    return;
-                            }
-                            break;
-                    }
-
-                    if (ExecuteSpeech_Counter >= 9)
-                        ExecuteSpeech_Timer = 15000;
-                    else
-                        ExecuteSpeech_Timer = 7000;
-
-                    ++ExecuteSpeech_Counter;
-                }
-                else
-                    ExecuteSpeech_Timer -= diff;
-            }
-        }
-    };
+private:
+    PrisonerScene const* _scene = nullptr;
+    ObjectGuid _player;
+    uint32 _timer = 0;
+    uint8 _step = 0;
 };
 
 void AddSC_the_scarlet_enclave_c2()
@@ -1090,5 +745,5 @@ void AddSC_the_scarlet_enclave_c2()
     new npc_scarlet_courier();
     new npc_koltira_deathweaver();
     new npc_high_inquisitor_valroth();
-    new npc_a_special_surprise();
+    RegisterCreatureAI(npc_a_special_surprise);
 }
