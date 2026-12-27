@@ -92,6 +92,18 @@ checks AS
             WHEN COALESCE((SELECT GROUP_CONCAT(e.id ORDER BY e.id) FROM creature_questender e WHERE e.quest=r.quest_id), '') <> r.enders THEN 'turn-in NPC'
             WHEN r.quest_id=29782 AND NOT EXISTS (SELECT 1 FROM gameobject_queststarter WHERE quest=29782 AND id=209673) THEN 'missing pillar'
             WHEN r.quest_id=29678 AND ((t.Flags & 65536)=0 OR t.RewardNextQuest<>29679) THEN 'remote turn-in'
+            -- Shu is turned in remotely. Huo, Ji and A New Fate have two markers each.
+            WHEN r.quest_id<>29678 AND (
+                SELECT COUNT(DISTINCT b.Idx1) FROM quest_poi b
+                JOIN quest_poi_points p ON p.QuestID=b.QuestID AND p.Idx1=b.Idx1
+                JOIN creature_questender e ON e.quest=b.QuestID
+                JOIN creature c ON c.id=e.id AND c.map=b.MapID
+                WHERE b.QuestID=r.quest_id AND b.ObjectiveIndex=-1
+                  AND POW(c.position_x-p.X,2)+POW(c.position_y-p.Y,2)<=100
+            )<>IF(r.quest_id IN (29422,29779,31450),2,1) THEN 'turn-in marker missing or too far from NPC'
+            WHEN r.quest_id=29665 AND EXISTS (
+                SELECT 1 FROM quest_poi WHERE QuestID=29665 AND ObjectiveIndex=-1 AND Idx1<>1
+            ) THEN 'extra marker for Jojo in the forest'
             WHEN r.quest_id=31450 AND (t.FlagsEx & 2048)=0 THEN 'faction choice can be abandoned'
             WHEN r.quest_id IN (30987,31012) AND (t.FlagsEx & 4096)=0 THEN 'companion missing on login'
             WHEN a.PrevQuestID<>r.prev_id OR a.NextQuestID<>r.next_id OR a.ExclusiveGroup<>r.quest_group THEN 'quest order'

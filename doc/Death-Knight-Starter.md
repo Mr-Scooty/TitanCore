@@ -43,6 +43,8 @@ The route follows the supplied WoWPro 7.3.5W guide (`55_58_Jame_Scarlet_Enclave.
 
 ## The ending
 
+Check the map after the battle scene. The turn-in marker should be beside Darion at the chapel. Later, the hand-in marker for Tirion's letter should point to Anduin or Saurfang in the appropriate city.
+
 [The Light of Dawn](https://warcraft.wiki.gg/wiki/The_Light_of_Dawn_%28quest%29) is a shared outdoor event. The player fights at Light's Hope. Darion, Tirion and the Lich King then confront each other. Check the army counters, Might of Mograine, the visions, the Ashbringer exchange and the Lich King's departure. Stay alive and within 50 yards of Darion for the final credit. A second player should be able to join without restarting the countdown.
 
 [Taking Back Acherus](https://warcraft.wiki.gg/wiki/Taking_Back_Acherus) leads to [the fight for the hold](https://warcraft.wiki.gg/wiki/The_Battle_For_The_Ebon_Hold). After [Anduin](https://warcraft.wiki.gg/wiki/Where_Kings_Walk) or [Saurfang](https://warcraft.wiki.gg/wiki/Quest%3ASaurfang%27s_Blessing) accepts the letter, verify that pacification, silence and the hostile reception end. The character is free of the Lich King and remains a Death Knight with Runeforging, the mount and Death Gate. Test the gate again from outside the hold.

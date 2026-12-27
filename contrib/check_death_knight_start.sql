@@ -92,6 +92,15 @@ checks AS
               OR COALESCE((SELECT GROUP_CONCAT(id) FROM gameobject_queststarter WHERE quest=r.quest_id),'')<>IF(r.starter<0,-r.starter,'') THEN 'starter'
             WHEN COALESCE((SELECT GROUP_CONCAT(id) FROM creature_questender WHERE quest=r.quest_id),'')<>IF(r.ender>0,r.ender,'')
               OR COALESCE((SELECT GROUP_CONCAT(id) FROM gameobject_questender WHERE quest=r.quest_id),'')<>IF(r.ender<0,-r.ender,'') THEN 'ender'
+            WHEN NOT EXISTS (
+                SELECT 1 FROM quest_poi b JOIN quest_poi_points p ON p.QuestID=b.QuestID AND p.Idx1=b.Idx1
+                WHERE b.QuestID=r.quest_id AND b.ObjectiveIndex=-1
+                  AND b.MapID=CASE WHEN r.quest_id=13189 THEN 1 WHEN r.quest_id>=13165 AND r.quest_id<=13188 THEN 0 ELSE 609 END
+            ) THEN 'missing turn-in marker'
+            WHEN r.quest_id=12801 AND NOT EXISTS (
+                SELECT 1 FROM quest_poi_points p JOIN script_waypoint w ON w.entry=29173 AND w.pointid=9
+                WHERE p.QuestID=12801 AND p.Idx1=0 AND POW(w.location_x-p.X,2)+POW(w.location_y-p.Y,2)<=25
+            ) THEN 'turn-in marker away from Darion'
             WHEN COALESCE((SELECT GROUP_CONCAT(CONCAT(o.Type,':',o.ObjectID,IF(o.Amount>1,CONCAT('x',o.Amount),'')) ORDER BY o.Type,o.ObjectID)
                            FROM quest_objectives o WHERE o.QuestID=r.quest_id),'')<>r.targets THEN 'objectives'
             WHEN t.ID IN (12842,12687,12720) AND (a.SpecialFlags & 66)<>66 THEN 'scripted event'
@@ -215,12 +224,18 @@ SELECT t.* FROM transitions t WHERE NOT EXISTS (
 
 SELECT spell AS unexpected_global_silence FROM spell_area WHERE spell IN (58530,58551) AND area=0;
 
-WITH destinations (portal, map_id, leader, reaction) AS
+WITH destinations (portal, map_id, leader, reaction, quest_id, map_area) AS
 (
-    SELECT 58421, 0, 107574, 58533
-    UNION ALL SELECT 58419, 1, 14720, 58552
+    SELECT 58421, 0, 107574, 58533, 13188, 301
+    UNION ALL SELECT 58419, 1, 14720, 58552, 13189, 321
 )
 SELECT d.* FROM destinations d
 WHERE NOT EXISTS (SELECT 1 FROM spell_target_position WHERE ID=d.portal AND EffectIndex=0 AND MapID=d.map_id)
-   OR NOT EXISTS (SELECT 1 FROM creature WHERE id=d.leader AND map=d.map_id AND (id<>14720 OR PhaseId=177))
+   OR NOT EXISTS (
+       SELECT 1 FROM quest_poi b JOIN quest_poi_points p ON p.QuestID=b.QuestID AND p.Idx1=b.Idx1
+       JOIN creature c ON c.map=b.MapID
+       WHERE b.QuestID=d.quest_id AND b.ObjectiveIndex=-1 AND b.MapID=d.map_id AND b.WorldMapAreaId=d.map_area
+         AND c.id=d.leader AND (c.id<>14720 OR c.PhaseId=177)
+         AND POW(c.position_x-p.X,2)+POW(c.position_y-p.Y,2)<=25
+   )
    OR NOT EXISTS (SELECT 1 FROM spell_script_names WHERE spell_id=d.reaction AND ScriptName='spell_dk_capital_reaction');

@@ -6,7 +6,7 @@ Build the server with Pandaria and spell scripts enabled. Back up the world data
 
 Update `_04` replaces stock map 860 creature spawns in GUID ranges 450014–452374 and 456302–456308, and gameobjects in 300000–300908 and 302000–303012. It also places arrival NPCs on the mainland. Review local edits to those rows, templates, SmartAI and quest relations before merging. Use the extracted 7.3.5 maps, vmaps, mmaps and DB2s.
 
-Run `mysql world < contrib/check_wandering_isle.sql` with the appropriate connection options. All queries should return no rows. They check quest links, objectives, class masks, prerequisites, selected script bindings and dialogue recipients. Start a fresh neutral Pandaren with GM mode off for the gameplay tests. Existing characters with manually granted objectives can skip the phase changes the tests rely on.
+Run `mysql world < contrib/check_wandering_isle.sql` with the appropriate connection options. All queries should return no rows. They check quest links, objectives, class masks, prerequisites, turn-in markers, selected script bindings and dialogue recipients. Start a fresh neutral Pandaren with GM mode off for the gameplay tests. Existing characters with manually granted objectives can skip the phase changes the tests rely on.
 
 ## Coverage
 
@@ -34,6 +34,7 @@ The route follows the supplied WoWPro 7.3.5W neutral guide (`01_12_Fluclo_Panda.
 
 ## Recovery and presentation checks
 
+- Check the quest map after completing objectives. Shang Xi, Wei, Ji and Garrosh should be close to their turn-in markers. From Bad to Worse should point to Jojo at the wreck. The old extra marker at the forest camp had no quest giver.
 - Bring Huo past Chia-hui and the brewers on the way to the temple. Check that Chia-hui notices Huo and Brewer Lin congratulates you. After Mandori Gate, listen for Korga and Wei at the camp. Try both passages with a pet or another player nearby.
 - Try two players in the same phase. Check the companion, escort and balloon for each player. Abandon and retake an escort, dismount early, and reconnect before and after flight credit.
 - Use separate characters for the two permanent choices. Check language, race, home bind, the departure movie, arrival, companion recovery after login and cleanup on hand-in.
