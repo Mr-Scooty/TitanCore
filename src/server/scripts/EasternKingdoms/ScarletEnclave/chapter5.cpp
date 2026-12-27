@@ -17,6 +17,7 @@
 
 #include "ScriptMgr.h"
 #include "GameObject.h"
+#include "Containers.h"
 #include "Map.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
@@ -26,6 +27,8 @@
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "ScriptSystem.h"
+#include "SpellHistory.h"
+#include "SpellScript.h"
 #include "TemporarySummon.h"
 #include <array>
 #include <map>
@@ -1095,6 +1098,84 @@ private:
     uint32 _timer = 0;
 };
 
+// The two Return to <capital> auras pulse every four seconds. Guards
+// already have their own SmartAI on approach. Let one nearby citizen
+// react, and give that speaker a break if the knight stands still.
+class spell_dk_capital_reaction : public SpellScript
+{
+    PrepareSpellScript(spell_dk_capital_reaction);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ 58509, 58513, 58520, 58530, 58551 });
+    }
+
+    void ChooseCitizen(std::list<WorldObject*>& targets)
+    {
+        Player* player = GetCaster()->ToPlayer();
+        bool alliance = GetSpellInfo()->Id == 58533;
+        if (!player || player->GetZoneId() != (alliance ? 1519 : 1637) ||
+            !player->HasAura(alliance ? 58530 : 58551) ||
+            player->GetQuestStatus(alliance ? 13188 : 13189) != QUEST_STATUS_COMPLETE)
+        {
+            targets.clear();
+            return;
+        }
+
+        targets.remove_if([this, player, alliance](WorldObject* object)
+        {
+            Creature* npc = object->ToCreature();
+            if (!npc || npc->IsSummon() || !npc->IsAlive() || npc->IsInCombat() ||
+                npc->GetCreatureType() != CREATURE_TYPE_HUMANOID || npc->GetEntry() == 68 || npc->GetEntry() == 3296)
+                return true;
+
+            FactionTemplateEntry const* faction = npc->GetFactionTemplateEntry();
+            return !faction || faction->Faction != (alliance ? 72 : 76) ||
+                npc->GetSpellHistory()->HasCooldown(GetSpellInfo()->Id) ||
+                !player->CanSeeOrDetect(npc) || !npc->IsWithinLOSInMap(player);
+        });
+        Trinity::Containers::RandomResize(targets, 1);
+    }
+
+    void React(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+        Creature* npc = GetHitCreature();
+        if (!npc)
+            return;
+
+        npc->GetSpellHistory()->AddCooldown(GetSpellInfo()->Id, 0, std::chrono::seconds(30));
+        Unit* player = GetCaster();
+        switch (urand(0, 5))
+        {
+            case 0:
+                npc->TextEmote(31670, player);
+                break;
+            case 1:
+                npc->CastSpell(player, 58509, true);
+                npc->TextEmote(31671, player);
+                break;
+            case 2:
+                npc->CastSpell(player, 58513, true);
+                npc->TextEmote(31672, player);
+                break;
+            case 3:
+                npc->CastSpell(player, 58520, true);
+                npc->TextEmote(31673, player);
+                break;
+            default:
+                npc->Say(GetSpellInfo()->Id == 58533 ? urand(31662, 31669) : urand(31679, 31686), player);
+                break;
+        }
+    }
+
+    void Register() override
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_dk_capital_reaction::ChooseCitizen, EFFECT_0, TARGET_UNIT_SRC_AREA_ENTRY);
+        OnEffectHitTarget += SpellEffectFn(spell_dk_capital_reaction::React, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
 void AddSC_the_scarlet_enclave_c5()
 {
     using namespace LightOfDawn;
@@ -1102,4 +1183,5 @@ void AddSC_the_scarlet_enclave_c5()
     RegisterCreatureAI(npc_the_lich_king_tirion_dawn);
     RegisterCreatureAI(npc_acherus_defender);
     RegisterCreatureAI(npc_ebon_blade_reception);
+    RegisterSpellScript(spell_dk_capital_reaction);
 }
