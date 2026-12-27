@@ -513,8 +513,9 @@ void Spell::EffectSchoolDMG(SpellEffIndex effIndex)
             }
             case SPELLFAMILY_DEATHKNIGHT:
             {
-                // Blood Boil - bonus for diseased targets
-                if (m_spellInfo->SpellFamilyFlags[0] & 0x00040000)
+                // Legacy Blood Boil variants. The Legion class spell applies
+                // Blood Plague and has no bonus against diseased targets.
+                if (m_spellInfo->Id != 50842 && (m_spellInfo->SpellFamilyFlags[0] & 0x00040000))
                 {
                     if (unitTarget->GetAuraEffect(SPELL_AURA_PERIODIC_DAMAGE, SPELLFAMILY_DEATHKNIGHT, flag128(0, 0, 0x00000002), m_caster->GetGUID()))
                     {

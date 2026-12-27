@@ -1281,6 +1281,11 @@ void AuraEffect::HandleProc(AuraApplication* aurApp, ProcEventInfo& eventInfo)
             HandleBreakableCCAuraProc(aurApp, eventInfo);
             break;
         case SPELL_AURA_DUMMY:
+            // Dummy effects often hold parameters for a different proc
+            // on the same aura (e.g. Rime's chance in effect 1).
+            if (GetSpellEffectInfo()->TriggerSpell)
+                HandleProcTriggerSpellAuraProc(aurApp, eventInfo);
+            break;
         case SPELL_AURA_PROC_TRIGGER_SPELL:
             HandleProcTriggerSpellAuraProc(aurApp, eventInfo);
             break;

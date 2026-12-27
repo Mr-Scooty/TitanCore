@@ -3067,6 +3067,18 @@ void SpellInfo::_LoadImmunityInfo()
         {
             case SPELL_AURA_MECHANIC_IMMUNITY_MASK:
             {
+                // Pillar of Frost prevents forced movement. The generic
+                // mask fallback would instead immunize against crowd control.
+                if (miscVal == 1887)
+                {
+                    immuneInfo.SpellEffectImmune.insert(SPELL_EFFECT_KNOCK_BACK);
+                    immuneInfo.SpellEffectImmune.insert(SPELL_EFFECT_KNOCK_BACK_DEST);
+                    immuneInfo.SpellEffectImmune.insert(SPELL_EFFECT_PULL);
+                    immuneInfo.SpellEffectImmune.insert(SPELL_EFFECT_PULL_TOWARDS);
+                    immuneInfo.SpellEffectImmune.insert(SPELL_EFFECT_PULL_TOWARDS_DEST);
+                    break;
+                }
+
                 switch (miscVal)
                 {
                     case 96:   // Free Friend, Uncontrollable Frenzy, Warlord's Presence

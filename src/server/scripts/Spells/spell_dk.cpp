@@ -66,6 +66,7 @@ enum DeathKnightSpells
     SPELL_DK_GLYPH_OF_THE_SKELETON              = 146652,
     SPELL_DK_MARK_OF_BLOOD_HEAL                 = 206945,
     SPELL_DK_NECROSIS_EFFECT                    = 216974,
+    SPELL_DK_PILLAR_OF_FROST                    = 51271,
     SPELL_DK_RAISE_DEAD_SUMMON                  = 52150,
     SPELL_DK_RECENTLY_USED_DEATH_STRIKE         = 180612,
     SPELL_DK_RED_THIRST                         = 205723,
@@ -537,7 +538,8 @@ class spell_dk_death_grip_jump : public SpellScript
     {
         Unit* victim = GetCaster();
         WorldLocation const* dest = GetExplTargetDest();
-        if (!dest || victim->IsInFlight() || victim->GetVehicle() || victim->HasUnitState(UNIT_STATE_ROOT))
+        if (!dest || victim->IsInFlight() || victim->GetVehicle() || victim->HasUnitState(UNIT_STATE_ROOT) ||
+            victim->HasAura(SPELL_DK_PILLAR_OF_FROST))
             return;
         if (Creature* creature = victim->ToCreature())
             if (creature->isWorldBoss() || creature->IsDungeonBoss())
