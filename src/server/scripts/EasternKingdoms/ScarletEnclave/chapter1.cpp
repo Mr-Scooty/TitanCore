@@ -38,6 +38,9 @@
 
 enum UnworthyInitiate
 {
+    QUEST_THE_ENDLESS_HUNGER        = 12848,
+    ITEM_SOUL_PRISON_KEY            = 40732,
+
     SPELL_SOUL_PRISON_CHAIN_SELF    = 54612,
     SPELL_SOUL_PRISON_CHAIN         = 54613,
     SPELL_DK_INITIATE_VISUAL        = 51519,
@@ -174,6 +177,7 @@ public:
 
         void Initialize()
         {
+            playerGUID.Clear();
             anchorGUID.Clear();
             phase = PHASE_CHAINED;
         }
@@ -199,7 +203,7 @@ public:
             if (type != POINT_MOTION_TYPE)
                 return;
 
-            if (id == 1)
+            if (id == 1 && phase == PHASE_EQUIPING)
             {
                 wait_timer = 5000;
                 me->LoadEquipment(1);
@@ -212,8 +216,11 @@ public:
             }
         }
 
-        void EventStart(Creature* anchor, Player* target)
+        bool EventStart(Creature* anchor, Player* target)
         {
+            if (phase != PHASE_CHAINED || anchorGUID != anchor->GetGUID() || me->IsInEvadeMode() || !me->IsAlive())
+                return false;
+
             wait_timer = 5000;
             phase = PHASE_TO_EQUIP;
 
@@ -226,14 +233,29 @@ public:
 
             playerGUID = target->GetGUID();
             Talk(SAY_EVENT_START, target);
+            return true;
         }
 
         void UpdateAI(uint32 diff) override
         {
+            Player* challenger = nullptr;
+            if (phase != PHASE_CHAINED)
+            {
+                challenger = ObjectAccessor::GetPlayer(*me, playerGUID);
+                if (!challenger || !challenger->IsAlive() || !me->IsWithinDistInMap(challenger, 60.0f) ||
+                    challenger->GetQuestStatus(QUEST_THE_ENDLESS_HUNGER) != QUEST_STATUS_INCOMPLETE)
+                {
+                    EnterEvadeMode();
+                    return;
+                }
+            }
+
             switch (phase)
             {
             case PHASE_CHAINED:
-                if (!anchorGUID)
+                // Reset runs before the walk home. Reconnect to the correct
+                // anchor and reset its lock only once we are back at the cell.
+                if (!anchorGUID && !me->IsInEvadeMode())
                 {
                     if (Creature* anchor = me->FindNearestCreature(29521, 30))
                     {
@@ -290,8 +312,7 @@ public:
                         me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
                         phase = PHASE_ATTACKING;
 
-                        if (Player* target = ObjectAccessor::GetPlayer(*me, playerGUID))
-                            AttackStart(target);
+                        AttackStart(challenger);
                         wait_timer = 0;
                     }
                 }
@@ -347,15 +368,20 @@ public:
 
     bool OnGossipHello(Player* player, GameObject* go) override
     {
+        if (player->GetQuestStatus(QUEST_THE_ENDLESS_HUNGER) != QUEST_STATUS_INCOMPLETE ||
+            !player->HasItemCount(ITEM_SOUL_PRISON_KEY, 1))
+            return true;
+
         if (Creature* anchor = go->FindNearestCreature(29521, 15))
         {
             ObjectGuid prisonerGUID = anchor->AI()->GetGUID();
             if (!prisonerGUID.IsEmpty())
                 if (Creature* prisoner = ObjectAccessor::GetCreature(*player, prisonerGUID))
-                    ENSURE_AI(npc_unworthy_initiate::npc_unworthy_initiateAI, prisoner->AI())->EventStart(anchor, player);
+                    if (auto* ai = CAST_AI(npc_unworthy_initiate::npc_unworthy_initiateAI, prisoner->AI()))
+                        return !ai->EventStart(anchor, player);
         }
 
-        return false;
+        return true;
     }
 
 };
@@ -599,7 +625,7 @@ public:
         void DamageDealt(Unit* victim, uint32& damage, DamageEffectType /*damageType*/) override
         {
             // Let the surrender check run even if one hit crosses the threshold.
-            if (m_bIsDuelInProgress && victim->GetGUID() == m_uiDuelerGUID && damage >= victim->GetHealth())
+            if (m_bIsDuelInProgress && victim->GetGUID() == m_uiDuelerGUID && victim->GetHealth() && damage >= victim->GetHealth())
                 damage = victim->GetHealth() - 1;
         }
 
