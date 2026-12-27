@@ -151,7 +151,10 @@ bool WaypointMovementGenerator<Creature>::StartMove(Creature* creature)
                     transportPath = false;
                 // else if (vehicle) - this should never happen, vehicle offsets are const
             }
-            return false;
+            // A waypoint path occupies the idle slot. Expiring that slot
+            // resets this generator and can replay the last event every tick.
+            creature->ClearUnitState(UNIT_STATE_ROAMING | UNIT_STATE_ROAMING_MOVE);
+            return true;
         }
 
         i_currentNode = (i_currentNode + 1) % i_path->nodes.size();
@@ -163,17 +166,36 @@ bool WaypointMovementGenerator<Creature>::StartMove(Creature* creature)
     Movement::PointsArray pathing;
     pathing.reserve((i_path->nodes.size() - i_currentNode) + 1);
 
-    pathing.push_back(G3D::Vector3(creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ()));
+    // Use the same starting vertex as MoveSplineInit::Launch, including
+    // when a speed change interrupted the previous spline.
+    Position const& start = transportPath ? creature->GetTransOffset() : creature->GetPosition();
+    if (!creature->movespline->Finalized() && creature->movespline->onTransport == transportPath)
+        pathing.push_back(creature->movespline->ComputePosition());
+    else
+        pathing.emplace_back(start.GetPositionX(), start.GetPositionY(), start.GetPositionZ());
+
+    bool stationary = false;
     for (uint32 i = i_currentNode; i < i_path->nodes.size(); ++i)
     {
         WaypointNode const &waypoint = i_path->nodes.at(i);
 
-        pathing.push_back(G3D::Vector3(waypoint.x, waypoint.y, waypoint.z));
+        // Many patrols spawn on their first waypoint, and some repeat a
+        // position for dialogue or a facing change. Split before a short
+        // segment so it cannot invalidate the rest of the spline. Keep the
+        // point itself for OnArrived, including its delay, event and ID.
+        G3D::Vector3 vertex(waypoint.x, waypoint.y, waypoint.z);
+        if ((vertex - pathing.back()).length() < 0.1f)
+        {
+            if (i != i_currentNode)
+                break;
+            stationary = true;
+        }
+        pathing.push_back(vertex);
 
         finalOrient = waypoint.orientation;
         finalMove = waypoint.moveType;
 
-        if (waypoint.delay)
+        if (waypoint.delay || stationary)
             break;
     }
 
@@ -218,6 +240,8 @@ bool WaypointMovementGenerator<Creature>::StartMove(Creature* creature)
 
     if (finalOrient != 0.0f)
         init.SetFacing(finalOrient);
+    else if (stationary)
+        init.SetFacing(start.GetOrientation());
 
     init.Launch();
 
@@ -250,7 +274,7 @@ bool WaypointMovementGenerator<Creature>::DoUpdate(Creature* creature, uint32 di
         if (CanMove(diff))
             return StartMoveNow(creature);
     }
-    else
+    else if (!IsArrivalDone)
     {
         // Set home position at place on waypoint movement.
         if (!creature->GetTransGUID())
