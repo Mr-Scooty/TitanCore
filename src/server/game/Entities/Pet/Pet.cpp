@@ -409,23 +409,20 @@ void Pet::SavePetToDB(PetSaveMode mode)
     uint32 curhealth = GetHealth();
     uint32 curmana = GetPower(POWER_MANA);
 
-    SQLTransaction trans = CharacterDatabase.BeginTransaction();
-    // save auras before possibly removing them
-    _SaveAuras(trans);
-
-    // stable and not in slot saves
-    if (mode > PET_SAVE_AS_CURRENT)
-        RemoveAllAuras();
-
-    _SaveSpells(trans);
-    GetSpellHistory()->SaveToDB<Pet>(trans);
-    CharacterDatabase.CommitTransaction(trans);
-
     // current/stable/not_in_slot
     if (mode >= PET_SAVE_AS_CURRENT)
     {
+        // Commit the pet and its spellbook together. An interrupted save
+        // must not leave a new pet's spells without a character_pet row.
+        SQLTransaction trans = CharacterDatabase.BeginTransaction();
+        _SaveAuras(trans);
+        if (mode > PET_SAVE_AS_CURRENT)
+            RemoveAllAuras();
+
+        _SaveSpells(trans);
+        GetSpellHistory()->SaveToDB<Pet>(trans);
+
         ObjectGuid::LowType ownerLowGUID = GetOwnerGUID().GetCounter();
-        trans = CharacterDatabase.BeginTransaction();
         // remove current data
 
         PreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_PET_BY_ID);

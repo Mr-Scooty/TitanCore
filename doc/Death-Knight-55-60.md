@@ -56,6 +56,8 @@ Retained the native dual wield, stat and Empower Rune Weapon effects. Fixed the 
 
 Retained the existing plate passive, primary summon and Death Coil scripts. Repaired Runic Corruption, wound stacking, cleave restrictions, disease effects and pet commands.
 
+Disable Claw autocast, dismiss and resummon the ghoul, then reconnect. Check that autocast stays off. Repeat with the abomination and check its four buttons. The server now saves the pet, its spells, auras and cooldowns in one database transaction and skips pet numbers still referenced by interrupted saves. It leaves existing character records intact.
+
 ## Talent choices
 
 Test each column with a separate build. These are the four rows available by level 60.

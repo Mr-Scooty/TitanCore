@@ -7357,7 +7357,15 @@ void ObjectMgr::LoadPetNumber()
 {
     uint32 oldMSTime = getMSTime();
 
-    QueryResult result = CharacterDatabase.Query("SELECT MAX(id) FROM character_pet");
+    // Older saves wrote the spellbook and auras before the pet. Avoid
+    // reusing a number still referenced after an interrupted save.
+    QueryResult result = CharacterDatabase.Query(
+        "SELECT MAX(pet) FROM (SELECT MAX(id) AS pet FROM character_pet "
+        "UNION ALL SELECT MAX(guid) FROM pet_spell "
+        "UNION ALL SELECT MAX(guid) FROM pet_spell_cooldown "
+        "UNION ALL SELECT MAX(guid) FROM pet_spell_charges "
+        "UNION ALL SELECT MAX(guid) FROM pet_aura "
+        "UNION ALL SELECT MAX(guid) FROM pet_aura_effect) AS pet_numbers");
     if (result)
     {
         Field* fields = result->Fetch();
