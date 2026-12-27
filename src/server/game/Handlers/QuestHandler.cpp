@@ -448,10 +448,17 @@ void WorldSession::HandleQuestLogRemoveQuest(WorldPackets::Quest::QuestLogRemove
     {
         if (uint32 questId = _player->GetQuestSlotQuestId(packet.Entry))
         {
+            Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+            // Check before removing any source items. In particular, a chosen
+            // Pandaren faction cannot be undone by abandoning A New Fate.
+            if (quest && quest->HasFlagEx(QUEST_FLAGS_EX_NO_ABANDON_ONCE_ANY_OBJECTIVE_COMPLETE))
+                for (QuestObjective const& objective : quest->GetObjectives())
+                    if (_player->IsQuestObjectiveComplete(objective))
+                        return;
+
             if (!_player->TakeQuestSourceItem(questId, true))
                 return;                                     // can't un-equip some items, reject quest cancel
 
-            Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
             QuestStatus oldStatus = _player->GetQuestStatus(questId);
 
             if (quest)
@@ -467,7 +474,6 @@ void WorldSession::HandleQuestLogRemoveQuest(WorldPackets::Quest::QuestLogRemove
 
             }
 
-            _player->TakeQuestSourceItem(questId, true); // remove quest src item from player
             _player->AbandonQuest(questId); // remove all quest items player received before abandoning quest. Note, this does not remove normal drop items that happen to be quest requirements.
             _player->RemoveActiveQuest(questId);
             _player->RemoveCriteriaTimer(CRITERIA_TIMED_TYPE_QUEST, questId);
