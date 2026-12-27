@@ -28,14 +28,13 @@
 #include "ScriptedEscortAI.h"
 #include "ScriptedGossip.h"
 #include "SpellInfo.h"
+#include "SpellScript.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
 
 /*######
 ##Quest 12848
 ######*/
-
-#define GCD_CAST    1
 
 enum UnworthyInitiate
 {
@@ -47,14 +46,10 @@ enum UnworthyInitiate
     SPELL_PLAGUE_STRIKE             = 52373,
     SPELL_BLOOD_STRIKE              = 52374,
     SPELL_DEATH_COIL                = 52375,
+    SPELL_DEATH_COIL_DAMAGE         = 47632,
 
     SAY_EVENT_START                 = 0,
-    SAY_EVENT_ATTACK                = 1,
-
-    EVENT_ICY_TOUCH                 = 1,
-    EVENT_PLAGUE_STRIKE             = 2,
-    EVENT_BLOOD_STRIKE              = 3,
-    EVENT_DEATH_COIL                = 4
+    SAY_EVENT_ATTACK                = 1
 };
 
 enum UnworthyInitiatePhase
@@ -91,14 +86,81 @@ uint32 acherus_unworthy_initiate[5] =
     29567
 };
 
+// 52375 - Death Coil (Unworthy Initiates and Death Knight Initiates)
+class spell_acherus_initiate_death_coil : public SpellScript
+{
+    PrepareSpellScript(spell_acherus_initiate_death_coil);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_DEATH_COIL_DAMAGE });
+    }
+
+    void HandleDummy(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+        // The initiate's spell targets an enemy. Its tooltip specifies 40%
+        // of the dummy effect plus the damage spell's attack power bonus.
+        int32 damage = CalculatePct(GetEffectValue(), 40);
+        GetCaster()->CastCustomSpell(GetHitUnit(), SPELL_DEATH_COIL_DAMAGE, &damage, nullptr, nullptr, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_acherus_initiate_death_coil::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// Both sets of initiates use the same four abilities. Their creature class
+// has neither runes nor Runic Power, so only waive those spell costs.
+struct AcherusInitiateAI : public ScriptedAI
+{
+    explicit AcherusInitiateAI(Creature* creature) : ScriptedAI(creature) { }
+
+    void Reset() override
+    {
+        _rotation.Reset();
+    }
+
+    void EnterCombat(Unit* /*who*/) override
+    {
+        _rotation.ScheduleEvent(SPELL_ICY_TOUCH, 1000);
+        _rotation.ScheduleEvent(SPELL_BLOOD_STRIKE, 2000);
+        _rotation.ScheduleEvent(SPELL_PLAGUE_STRIKE, 3000);
+        _rotation.ScheduleEvent(SPELL_DEATH_COIL, 5000);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        _rotation.Update(diff);
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        if (uint32 spellId = _rotation.ExecuteEvent())
+        {
+            me->CastSpell(me->GetVictim(), spellId, TRIGGERED_IGNORE_POWER_AND_REAGENT_COST);
+            _rotation.DelayEvents(1000);
+            _rotation.ScheduleEvent(spellId, 5000);
+        }
+
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    EventMap _rotation;
+};
+
 class npc_unworthy_initiate : public CreatureScript
 {
 public:
     npc_unworthy_initiate() : CreatureScript("npc_unworthy_initiate") { }
 
-    struct npc_unworthy_initiateAI : public ScriptedAI
+    struct npc_unworthy_initiateAI : public AcherusInitiateAI
     {
-        npc_unworthy_initiateAI(Creature* creature) : ScriptedAI(creature)
+        npc_unworthy_initiateAI(Creature* creature) : AcherusInitiateAI(creature)
         {
             Initialize();
             me->SetReactState(REACT_PASSIVE);
@@ -122,24 +184,14 @@ public:
         float anchorX, anchorY;
         ObjectGuid anchorGUID;
 
-        EventMap events;
-
         void Reset() override
         {
+            AcherusInitiateAI::Reset();
             Initialize();
-            events.Reset();
             me->setFaction(7);
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
             me->SetStandState(UNIT_STAND_STATE_KNEEL);
             me->LoadEquipment(0, true);
-        }
-
-        void EnterCombat(Unit* /*who*/) override
-        {
-            events.ScheduleEvent(EVENT_ICY_TOUCH, 1000, GCD_CAST);
-            events.ScheduleEvent(EVENT_PLAGUE_STRIKE, 3000, GCD_CAST);
-            events.ScheduleEvent(EVENT_BLOOD_STRIKE, 2000, GCD_CAST);
-            events.ScheduleEvent(EVENT_DEATH_COIL, 5000, GCD_CAST);
         }
 
         void MovementInform(uint32 type, uint32 id) override
@@ -245,39 +297,7 @@ public:
                 }
                 break;
             case PHASE_ATTACKING:
-                if (!UpdateVictim())
-                    return;
-
-                events.Update(diff);
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                    case EVENT_ICY_TOUCH:
-                        DoCastVictim(SPELL_ICY_TOUCH);
-                        events.DelayEvents(1000, GCD_CAST);
-                        events.ScheduleEvent(EVENT_ICY_TOUCH, 5000, GCD_CAST);
-                        break;
-                    case EVENT_PLAGUE_STRIKE:
-                        DoCastVictim(SPELL_PLAGUE_STRIKE);
-                        events.DelayEvents(1000, GCD_CAST);
-                        events.ScheduleEvent(EVENT_PLAGUE_STRIKE, 5000, GCD_CAST);
-                        break;
-                    case EVENT_BLOOD_STRIKE:
-                        DoCastVictim(SPELL_BLOOD_STRIKE);
-                        events.DelayEvents(1000, GCD_CAST);
-                        events.ScheduleEvent(EVENT_BLOOD_STRIKE, 5000, GCD_CAST);
-                        break;
-                    case EVENT_DEATH_COIL:
-                        DoCastVictim(SPELL_DEATH_COIL);
-                        events.DelayEvents(1000, GCD_CAST);
-                        events.ScheduleEvent(EVENT_DEATH_COIL, 5000, GCD_CAST);
-                        break;
-                    }
-                }
-
-                DoMeleeAttackIfReady();
+                AcherusInitiateAI::UpdateAI(diff);
                 break;
             default:
                 break;
@@ -525,9 +545,9 @@ public:
         return true;
     }
 
-    struct npc_death_knight_initiateAI : public CombatAI
+    struct npc_death_knight_initiateAI : public AcherusInitiateAI
     {
-        npc_death_knight_initiateAI(Creature* creature) : CombatAI(creature)
+        npc_death_knight_initiateAI(Creature* creature) : AcherusInitiateAI(creature)
         {
             Initialize();
         }
@@ -545,16 +565,23 @@ public:
         uint32 m_uiDuelTimer;
         bool m_bIsDuelInProgress;
 
+        void EndChallenge(Player* player)
+        {
+            player->RemoveGameObject(SPELL_DUEL_FLAG, true);
+            player->RemoveAurasDueToSpell(SPELL_ICY_TOUCH, me->GetGUID());
+            player->RemoveAurasDueToSpell(SPELL_PLAGUE_STRIKE, me->GetGUID());
+        }
+
         void Reset() override
         {
             if (!lose && !m_uiDuelerGUID.IsEmpty())
                 if (Player* player = ObjectAccessor::GetPlayer(*me, m_uiDuelerGUID))
-                    player->RemoveGameObject(SPELL_DUEL_FLAG, true);
+                    EndChallenge(player);
 
             Initialize();
 
             me->RestoreFaction();
-            CombatAI::Reset();
+            AcherusInitiateAI::Reset();
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_UNK_15);
         }
 
@@ -567,6 +594,13 @@ public:
                 Talk(SAY_DUEL, pCaster);
                 m_bIsDuelInProgress = true;
             }
+        }
+
+        void DamageDealt(Unit* victim, uint32& damage, DamageEffectType /*damageType*/) override
+        {
+            // Let the surrender check run even if one hit crosses the threshold.
+            if (m_bIsDuelInProgress && victim->GetGUID() == m_uiDuelerGUID && damage >= victim->GetHealth())
+                damage = victim->GetHealth() - 1;
         }
 
         void DamageTaken(Unit* attacker, uint32& damage) override
@@ -588,7 +622,7 @@ public:
 
             damage = 0;
             lose = true;
-            player->RemoveGameObject(SPELL_DUEL_FLAG, true);
+            EndChallenge(player);
             player->AttackStop();
             attacker->AttackStop();
             me->CastSpell(player, SPELL_DUEL_VICTORY, true);
@@ -636,7 +670,7 @@ public:
                 }
             }
 
-            CombatAI::UpdateAI(uiDiff);
+            AcherusInitiateAI::UpdateAI(uiDiff);
         }
     };
 
@@ -1395,6 +1429,7 @@ private:
 
 void AddSC_the_scarlet_enclave_c1()
 {
+    RegisterSpellScript(spell_acherus_initiate_death_coil);
     new npc_unworthy_initiate();
     new npc_unworthy_initiate_anchor();
     new go_acherus_soul_prison();
