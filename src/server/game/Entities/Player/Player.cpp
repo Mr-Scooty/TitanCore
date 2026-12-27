@@ -16291,6 +16291,10 @@ void Player::SendQuestUpdate(uint32 questId)
     updateSpellAreas(area);
     if (zone != area)
         updateSpellAreas(zone);
+    // Area zero applies everywhere, including the capital city reactions
+    // that end when a death knight delivers Tirion's letter.
+    if (area && zone)
+        updateSpellAreas(0);
 
     UpdateForQuestWorldObjects();
     PhasingHandler::OnConditionChange(this);

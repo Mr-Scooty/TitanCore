@@ -2219,10 +2219,10 @@ void SpellMgr::LoadSpellAreas()
         if (spellArea.auraSpell)
             mSpellAreaForAuraMap.insert(SpellAreaForAuraMap::value_type(abs(spellArea.auraSpell), sa));
 
-        if (spellArea.areaId && spellArea.questStart)
+        if (spellArea.questStart)
             mSpellAreaForQuestAreaMap.insert(SpellAreaForQuestAreaMap::value_type(std::pair<uint32, uint32>(spellArea.areaId, spellArea.questStart), sa));
 
-        if (spellArea.areaId && spellArea.questEnd && spellArea.questEnd != spellArea.questStart)
+        if (spellArea.questEnd && spellArea.questEnd != spellArea.questStart)
             mSpellAreaForQuestAreaMap.insert(SpellAreaForQuestAreaMap::value_type(std::pair<uint32, uint32>(spellArea.areaId, spellArea.questEnd), sa));
 
         ++count;
