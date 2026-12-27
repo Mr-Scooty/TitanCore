@@ -1,14 +1,16 @@
 # Death Knights at levels 55–60 in Legion 7.3.5
 
-Rebuild the server and apply the world updates through `2026_12_27_16_world.sql`. Start with a new Death Knight. The client data selects Unholy initially. Test Blood and Frost on separate characters or switch before claiming the weapon reward. Frost needs two one-handed weapons. Blood and Unholy use a two-handed weapon.
+Rebuild the server and apply all branch updates in order. The class scripts use world updates `2026_12_27_12_world.sql` through `2026_12_27_16_world.sql`. Follow the [starter campaign](Death-Knight-Starter.md) to unlock the quest abilities. The client data selects Unholy initially. Test Blood and Frost on separate characters or switch before claiming the weapon reward. Frost needs two one-handed weapons. Blood and Unholy use a two-handed weapon.
 
 The tables use the supplied client's `SkillLineAbility` (796 and 960), `SpecializationSpells` (250–252), `SpellLevels` and `Talent` (rows 0–3). The level 55 entries include passives a new character already has. Internal stat and specialization auras are included in the server checks. The spellbook hides several of them.
+
+Run `mysql world < contrib/check_starter_spells.sql` with your connection options. The [read-only checks](../contrib/check_starter_spells.sql) cover both starter classes. They should return no rows. They verify database bindings, proc rules, ground effects and summons. The in-game steps below cover the resulting behavior.
 
 ## Shared abilities
 
 | Level | Check in game | Implementation |
 | --- | --- | --- |
-| 55 | Parry (82246), six ready runes and zero Runic Power. Spend six runes quickly. Watch three recharge at a time. | Retained the passive. Fixed initialization, queued recharge, haste changes, rune refunds and displayed rune counts. |
+| 55 | Parry (82246), six ready runes and zero Runic Power. Spend six runes quickly. Watch three recharge at a time. | Retained the passive. Fixed initialization, queued recharge, haste changes, rune refunds, displayed counts and resource loading on login. |
 | 55 | Death Grip (49576) pulls a mobile enemy to you. Blood also taunts it. | Implemented the jump from the victim to the knight. Check roots and immunity separately. |
 | 55 | Take a large hit, then use Death Strike (49998) within five seconds. Compare with a strike after the window expires. | Restored recent damage tracking, the minimum heal, Runic Power costs and the free Dark Succor strike. |
 | 55+ | Use Runeforging (53428) and Rune of Razorice (53343) at the forge after the weapon quest. | The opening quests unlock the skill. Fixed the Frost damage modifier per stack and per caster. |

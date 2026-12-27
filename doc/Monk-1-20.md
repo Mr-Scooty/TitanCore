@@ -4,6 +4,8 @@ The spell list comes from the client's `SkillLineAbility` (Monk 829, automatic a
 
 Use the rebuilt server with all branch updates applied in order. The Monk scripts use world updates `2026_12_27_00_world.sql` through `2026_12_27_03_world.sql`. Start a fresh character or log back in after updating. Level 10 is the first opportunity to switch out of the initial Windwalker specialization. For the neutral Pandaren route, see [The Wandering Isle](Wandering-Isle.md).
 
+Run `mysql world < contrib/check_starter_spells.sql` with your connection options. The [read-only checks](../contrib/check_starter_spells.sql) cover both starter classes. They should return no rows. They include Chi Burst's paths, proc rules, Stagger, specialization cleanup and Zen Pilgrimage.
+
 ## Leveling checklist
 
 | Level | Availability and behavior to check | What needed work |
