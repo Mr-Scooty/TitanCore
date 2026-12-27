@@ -2969,13 +2969,18 @@ void Creature::ReleaseFocus(Spell const* focusSpell, bool withDelay)
     if (IsPet()) // player pets do not use delay system
     {
         SetGuidValue(UNIT_FIELD_TARGET, m_suppressedTarget);
-        if (!m_suppressedTarget.IsEmpty())
+        // Restoring facing starts a stationary spline. Do not replace a
+        // jump just launched by the pet spell (for example, Ghoul Leap).
+        if (GetMotionMaster()->GetCurrentMovementGeneratorType() != EFFECT_MOTION_TYPE)
         {
-            if (WorldObject const* objTarget = ObjectAccessor::GetWorldObject(*this, m_suppressedTarget))
-                SetFacingToObject(objTarget);
+            if (!m_suppressedTarget.IsEmpty())
+            {
+                if (WorldObject const* objTarget = ObjectAccessor::GetWorldObject(*this, m_suppressedTarget))
+                    SetFacingToObject(objTarget);
+            }
+            else
+                SetFacingTo(m_suppressedOrientation);
         }
-        else
-            SetFacingTo(m_suppressedOrientation);
     }
     else
         // tell the creature that it should reacquire its actual target after the delay expires (this is handled in ::Update)

@@ -17,12 +17,16 @@
 
 #include "ScriptMgr.h"
 #include "Creature.h"
+#include "CreatureAI.h"
+#include "MotionMaster.h"
+#include "PetDefines.h"
 #include "Player.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellHistory.h"
 #include "SpellMgr.h"
 #include "SpellScript.h"
+#include "TemporarySummon.h"
 
 namespace
 {
@@ -404,6 +408,203 @@ class spell_dk_castigator : public AuraScript
         OnEffectProc += AuraEffectProcFn(spell_dk_castigator::Critical, EFFECT_0, SPELL_AURA_DUMMY);
     }
 };
+enum UnholyPetSpells : uint32
+{
+    SPELL_DARK_TRANSFORMATION      = 63560,
+    SPELL_HOOK_IMPACT             = 212472,
+    SPELL_FLESH_HOOK_IMPACT       = 212528,
+    SPELL_FLESH_HOOK_ROOT         = 212540,
+    SPELL_DEATH_GRIP_JUMP         = 49575,
+    SPELL_PILLAR_OF_FROST         = 51271,
+    SPELL_ALL_WILL_SERVE          = 194916,
+    SPELL_RAISE_SKULKER           = 196910,
+    SPELL_SKULKER_SHOT            = 212423,
+    NPC_RISEN_SKULKER             = 99541
+};
+
+struct PetCommand
+{
+    uint32 Button;
+    uint32 Normal;
+    uint32 Transformed;
+};
+
+constexpr PetCommand UnholyCommands[] =
+{
+    {  47468,  91776,  91778 }, // Claw
+    {  47481,  91800,  91797 }, // Gnaw
+    {  47482,  91809,  91802 }, // Leap
+    {  47484,  91838,  91837 }, // Huddle
+    { 212333, 212335, 212338 }, // Cleaver
+    { 212336, 212332, 212337 }, // Smash
+    { 212468, 212469, 212470 }, // Hook
+    { 212384, 212385, 212383 }  // Protective Bile
+};
+
+// The button pays the cost and starts the cooldown. The triggered spell
+// supplies the hit, movement, stun or defensive aura.
+class spell_dk_pet_command : public SpellScript
+{
+    PrepareSpellScript(spell_dk_pet_command);
+
+    bool Validate(SpellInfo const* info) override
+    {
+        for (PetCommand const& command : UnholyCommands)
+            if (info->Id == command.Button)
+                return ValidateSpellInfo({ command.Normal, command.Transformed, SPELL_DARK_TRANSFORMATION });
+
+        return false;
+    }
+
+    void Command(SpellEffIndex)
+    {
+        Unit* pet = GetCaster();
+        for (PetCommand const& command : UnholyCommands)
+            if (GetSpellInfo()->Id == command.Button)
+            {
+                pet->CastSpell(GetHitUnit(), pet->HasAura(SPELL_DARK_TRANSFORMATION) ? command.Transformed : command.Normal, true);
+                return;
+            }
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_dk_pet_command::Command, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// 212472, 212528 - Hook and Flesh Hook missile impacts
+class spell_dk_abomination_hook : public SpellScript
+{
+    PrepareSpellScript(spell_dk_abomination_hook);
+
+    bool Validate(SpellInfo const*) override
+    {
+        return ValidateSpellInfo({ SPELL_DEATH_GRIP_JUMP, SPELL_FLESH_HOOK_ROOT, SPELL_PILLAR_OF_FROST });
+    }
+
+    void Pull(SpellEffIndex)
+    {
+        Unit* pet = GetCaster();
+        Unit* target = GetHitUnit();
+        Creature* creature = target->ToCreature();
+        if (target->IsInFlight() || target->GetVehicle() || target->HasUnitState(UNIT_STATE_ROOT) ||
+            target->HasAura(SPELL_PILLAR_OF_FROST) || (creature && (creature->isWorldBoss() || creature->IsDungeonBoss())) ||
+            target->IsImmunedToSpellEffect(sSpellMgr->AssertSpellInfo(SPELL_DEATH_GRIP_JUMP), EFFECT_0, pet))
+        {
+            pet->CastSpell(target, SPELL_DEATH_GRIP_JUMP, true);
+            return;
+        }
+
+        target->CastSpell(pet, SPELL_DEATH_GRIP_JUMP, true);
+        if (GetSpellInfo()->Id == SPELL_FLESH_HOOK_IMPACT)
+            pet->CastSpell(target, SPELL_FLESH_HOOK_ROOT, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_dk_abomination_hook::Pull, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// 194916 - A player can change talents with a living ghoul in the world.
+// Pet::CastPetAuras handles subsequently summoned or restored pets.
+class spell_dk_all_will_serve : public AuraScript
+{
+    PrepareAuraScript(spell_dk_all_will_serve);
+
+    bool Validate(SpellInfo const*) override
+    {
+        return ValidateSpellInfo({ SPELL_RAISE_SKULKER });
+    }
+
+    void Learn(AuraEffect const*, AuraEffectHandleModes)
+    {
+        Unit* owner = GetTarget();
+        if (Guardian* pet = owner->GetGuardianPet())
+            if (pet->IsAlive() && (pet->IsPetGhoul() || pet->IsPetAbomination()))
+                owner->CastSpell(owner, SPELL_RAISE_SKULKER, true);
+    }
+
+    void Unlearn(AuraEffect const*, AuraEffectHandleModes)
+    {
+        GetTarget()->RemoveAllMinionsByEntry(NPC_RISEN_SKULKER);
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_dk_all_will_serve::Learn, EFFECT_0, SPELL_AURA_ADD_FLAT_MODIFIER, AURA_EFFECT_HANDLE_REAL);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_dk_all_will_serve::Unlearn, EFFECT_0, SPELL_AURA_ADD_FLAT_MODIFIER, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 99541 - Risen Skulker follows its owner and assists the permanent pet.
+// It does not take over the pet action bar or acquire unrelated enemies.
+struct npc_dk_risen_skulker : CreatureAI
+{
+    explicit npc_dk_risen_skulker(Creature* creature) : CreatureAI(creature) { }
+
+    uint32 _shotTimer = 0;
+
+    void IsSummonedBy(Unit* owner) override
+    {
+        me->SetReactState(REACT_PASSIVE);
+        me->GetMotionMaster()->MoveFollow(owner, PET_FOLLOW_DIST, -PET_FOLLOW_ANGLE);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        Unit* owner = me->GetOwner();
+        Guardian* pet = owner ? owner->GetGuardianPet() : nullptr;
+        if (!pet || !pet->IsAlive() || !(pet->IsPetGhoul() || pet->IsPetAbomination()) ||
+            !owner->IsAlive() || !owner->HasAura(SPELL_ALL_WILL_SERVE))
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (_shotTimer > diff)
+        {
+            _shotTimer -= diff;
+            return;
+        }
+
+        _shotTimer = 0;
+        Unit* target = pet->GetVictim();
+        if (!target)
+            target = owner->GetVictim();
+
+        if (!target || !me->IsValidAttackTarget(target) || !me->IsWithinLOSInMap(target) ||
+            !me->IsWithinDistInMap(target, sSpellMgr->AssertSpellInfo(SPELL_SKULKER_SHOT)->GetMaxRange()))
+            return;
+
+        // Guardians normally only calculate a melee weapon. Skulker Shot
+        // uses the ranged weapon and inherits attack power from the knight.
+        _shotTimer = me->GetCreatureTemplate()->RangeAttackTime;
+        float damage = owner->GetTotalAttackPowerValue(BASE_ATTACK) * 2.3f / 3.5f * _shotTimer / IN_MILLISECONDS;
+        me->SetFloatValue(UNIT_FIELD_MINRANGEDDAMAGE, damage);
+        me->SetFloatValue(UNIT_FIELD_MAXRANGEDDAMAGE, damage);
+        me->SetFacingToObject(target);
+        me->CastSpell(target, SPELL_SKULKER_SHOT, false);
+    }
+};
+
+// 212423 - Skulker Shot
+class spell_dk_skulker_shot : public SpellScript
+{
+    PrepareSpellScript(spell_dk_skulker_shot);
+
+    void Splash()
+    {
+        if (GetHitUnit() && GetHitUnit()->GetGUID() != GetSpell()->m_targets.GetOrigUnitTargetGUID())
+            SetHitDamage(GetHitDamage() / 2);
+    }
+
+    void Register() override
+    {
+        OnHit += SpellHitFn(spell_dk_skulker_shot::Splash);
+    }
+};
 }
 
 void AddSC_deathknight_unholy_spell_scripts()
@@ -420,4 +621,9 @@ void AddSC_deathknight_unholy_spell_scripts()
     RegisterSpellScript(spell_dk_festering_strike);
     RegisterSpellScript(spell_dk_scourge_strike);
     RegisterAuraScript(spell_dk_castigator);
+    RegisterSpellScript(spell_dk_pet_command);
+    RegisterSpellScript(spell_dk_abomination_hook);
+    RegisterAuraScript(spell_dk_all_will_serve);
+    RegisterCreatureAI(npc_dk_risen_skulker);
+    RegisterSpellScript(spell_dk_skulker_shot);
 }

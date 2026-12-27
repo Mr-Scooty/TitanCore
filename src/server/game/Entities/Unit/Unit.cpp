@@ -2570,6 +2570,18 @@ SpellMissInfo Unit::SpellHitResult(Unit* victim, SpellInfo const* spellInfo, boo
     return SPELL_MISS_NONE;
 }
 
+// Raise Dead's permanent pets and the ranged minion from All Will Serve
+// use the knight's hit, expertise and critical strike stats.
+static Player const* GetRaiseDeadOwner(Unit const* attacker)
+{
+    if ((attacker->IsPet() && (attacker->GetEntry() == PET_GHOUL || attacker->GetEntry() == PET_ABOMINATION)) ||
+        (attacker->IsGuardian() && attacker->GetEntry() == 99541))
+        if (Unit* owner = attacker->GetOwner())
+            return owner->ToPlayer();
+
+    return nullptr;
+}
+
 float Unit::GetUnitDodgeChance(WeaponAttackType attType, Unit const* victim) const
 {
     int32 const levelDiff = victim->GetLevelForTarget(this) - GetLevelForTarget(victim);
@@ -2601,6 +2613,8 @@ float Unit::GetUnitDodgeChance(WeaponAttackType attType, Unit const* victim) con
     // Reduce dodge chance by attacker expertise rating
     if (GetTypeId() == TYPEID_PLAYER)
         chance -= ToPlayer()->GetExpertiseDodgeOrParryReduction(attType);
+    else if (Player const* owner = GetRaiseDeadOwner(this))
+        chance -= owner->GetExpertiseDodgeOrParryReduction(BASE_ATTACK);
     else
         chance -= GetTotalAuraModifier(SPELL_AURA_MOD_EXPERTISE) / 4.0f;
     return std::max(chance, 0.0f);
@@ -2641,6 +2655,8 @@ float Unit::GetUnitParryChance(WeaponAttackType attType, Unit const* victim) con
     // Reduce parry chance by attacker expertise rating
     if (GetTypeId() == TYPEID_PLAYER)
         chance -= ToPlayer()->GetExpertiseDodgeOrParryReduction(attType);
+    else if (Player const* owner = GetRaiseDeadOwner(this))
+        chance -= owner->GetExpertiseDodgeOrParryReduction(BASE_ATTACK);
     else
         chance -= GetTotalAuraModifier(SPELL_AURA_MOD_EXPERTISE) / 4.0f;
     return std::max(chance, 0.0f);
@@ -2716,6 +2732,8 @@ float Unit::GetUnitCriticalChance(WeaponAttackType attackType, Unit const* victi
         if (!(ToCreature()->GetCreatureTemplate()->flags_extra & CREATURE_FLAG_EXTRA_NO_CRIT))
         {
             chance = 5.0f;
+            if (Player const* owner = GetRaiseDeadOwner(this))
+                chance = std::max(owner->GetFloatValue(PLAYER_CRIT_PERCENTAGE), owner->GetFloatValue(PLAYER_SPELL_CRIT_PERCENTAGE1));
             chance += GetTotalAuraModifier(SPELL_AURA_MOD_WEAPON_CRIT_PERCENT);
             chance += GetTotalAuraModifier(SPELL_AURA_MOD_CRIT_PCT);
         }
@@ -12062,6 +12080,9 @@ float Unit::MeleeSpellMissChance(const Unit* victim, WeaponAttackType attType, u
         missChance -= m_modRangedHitChance;
     else
         missChance -= m_modMeleeHitChance;
+
+    if (Player const* owner = GetRaiseDeadOwner(this))
+        missChance -= owner->m_modMeleeHitChance;
 
     // Limit miss chance from 0 to 60%
     if (missChance < 0.0f)

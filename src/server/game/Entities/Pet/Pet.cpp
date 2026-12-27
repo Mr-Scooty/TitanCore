@@ -860,6 +860,8 @@ bool Guardian::InitStatsForLevel(uint8 petlevel)
 
     // Health, Mana or Power, Armor
     PetLevelInfo const* pInfo = sObjectMgr->GetPetLevelInfo(creature_ID, petlevel);
+    if (!pInfo && IsPetAbomination())
+        pInfo = sObjectMgr->GetPetLevelInfo(PET_GHOUL, petlevel);
     if (pInfo)                                      // exist in DB
     {
         SetCreateHealth(pInfo->health);
@@ -1044,7 +1046,7 @@ bool Guardian::InitStatsForLevel(uint8 petlevel)
     UpdateAllStats();
 
     SetFullHealth();
-    SetFullPower(POWER_MANA);
+    SetFullPower(IsPetGhoul() || IsPetAbomination() ? POWER_ENERGY : POWER_MANA);
     return true;
 }
 
@@ -1464,12 +1466,28 @@ void Pet::learnSpells(std::vector<uint32> const& spellIds)
 void Pet::InitLevelupSpellsForLevel()
 {
     uint8 level = getLevel();
+    bool const undead = IsPetGhoul() || IsPetAbomination();
+    bool repairBar = false;
 
     if (PetLevelupSpellSet const* levelupSpells = GetCreatureTemplate()->family ? sSpellMgr->GetPetLevelupSpellList(GetCreatureTemplate()->family) : NULL)
     {
         // PetLevelupSpellSet ordered by levels, process in reversed order
         for (PetLevelupSpellSet::const_reverse_iterator itr = levelupSpells->rbegin(); itr != levelupSpells->rend(); ++itr)
         {
+            // These two skill lines contain both command buttons and their
+            // triggered normal/transformed variants. Only the template's
+            // commands and the family passives belong in the pet spellbook.
+            if (undead && !sSpellMgr->AssertSpellInfo(itr->second)->IsPassive())
+            {
+                auto const& commands = GetCreatureTemplate()->spells;
+                if (std::find(std::begin(commands), std::end(commands), itr->second) == std::end(commands))
+                {
+                    if (unlearnSpell(itr->second, false))
+                        repairBar = true;
+                    continue;
+                }
+            }
+
             // will called first if level down
             if (itr->first > level)
                 unlearnSpell(itr->second, true);                 // will learn prev rank if any
@@ -1478,6 +1496,12 @@ void Pet::InitLevelupSpellsForLevel()
                 learnSpell(itr->second);                        // will unlearn prev rank if any
         }
     }
+
+    // Restore buttons displaced by variants on previously saved pets.
+    if (repairBar)
+        for (uint32 command : GetCreatureTemplate()->spells)
+            if (command && HasSpell(command))
+                m_charmInfo->AddSpellToActionBar(sSpellMgr->AssertSpellInfo(command));
 
     // default spells (can be not learned if pet level (as owner level decrease result for example) less first possible in normal game)
     if (PetDefaultSpellsEntry const* defSpells = sSpellMgr->GetPetDefaultSpellsEntry(int32(GetEntry())))
@@ -1586,6 +1610,14 @@ void Pet::InitPetCreateSpells()
 
     LearnPetPassives();
     InitLevelupSpellsForLevel();
+
+    // Default new pets to Claw or Cleaver. Leave saved autocast settings alone.
+    if (IsPetGhoul() || IsPetAbomination())
+        if (SpellInfo const* attack = sSpellMgr->GetSpellInfo(GetCreatureTemplate()->spells[0]))
+        {
+            ToggleAutocast(attack, true);
+            m_charmInfo->SetSpellAutocast(attack, true);
+        }
 
     CastPetAuras(false);
 }
@@ -1710,6 +1742,11 @@ void Pet::CastPetAuras(bool current)
 
     if (!IsPermanentPetFor(owner))
         return;
+
+    // All Will Serve accompanies a newly raised pet and a pet restored on
+    // login or map transfer. Raise Skulker has its own guardian slot.
+    if ((IsPetGhoul() || IsPetAbomination()) && owner->HasAura(194916))
+        owner->CastSpell(owner, 196910, true);
 
     for (PetAuraSet::const_iterator itr = owner->m_petAuras.begin(); itr != owner->m_petAuras.end();)
     {
