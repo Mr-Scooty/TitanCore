@@ -21,6 +21,8 @@
  */
 
 #include "ScriptMgr.h"
+#include "AreaTrigger.h"
+#include "AreaTriggerAI.h"
 #include "CellImpl.h"
 #include "GridNotifiersImpl.h"
 #include "MapManager.h"
@@ -40,6 +42,12 @@ enum MonkSpells
     SPELL_MONK_BLACKOUT_KICK                            = 100784,
     SPELL_MONK_BLACKOUT_KICK_EXTRA                      = 228649,
     SPELL_MONK_BREWMASTER                               = 137023,
+    SPELL_MONK_CHI_BURST_DAMAGE                         = 148135,
+    SPELL_MONK_CHI_BURST_HEAL                           = 130654,
+    SPELL_MONK_CHI_WAVE_DAMAGE                          = 132467,
+    SPELL_MONK_CHI_WAVE_HEAL                            = 132463,
+    SPELL_MONK_CHI_WAVE_HEAL_MISSILE                    = 132464,
+    SPELL_MONK_CHI_WAVE_SELECTOR                        = 132466,
     SPELL_MONK_COMBAT_CONDITIONING                      = 128595,
     SPELL_MONK_CRACKLING_JADE_LIGHTNING_CHANNEL         = 117952,
     SPELL_MONK_CRACKLING_JADE_LIGHTNING_KNOCKBACK       = 117962,
@@ -64,6 +72,7 @@ enum MonkSpells
     SPELL_MONK_TEACHINGS                                = 116645,
     SPELL_MONK_TEACHINGS_STACK                          = 202090,
     SPELL_MONK_TIGER_PALM                               = 100780,
+    SPELL_MONK_ZEN_PULSE_HEAL                           = 198487,
     SPELL_MONK_ZEN_RETURN                               = 126895,
     SPELL_MONK_ZEN_RETURN_AURA                          = 126896,
     SPELL_MONK_ZEN_STORAGE                              = 126893
@@ -819,6 +828,156 @@ class spell_monk_renewing_mist_hot : public AuraScript
     }
 };
 
+// 124081 - Zen Pulse
+class spell_monk_zen_pulse : public SpellScript
+{
+    PrepareSpellScript(spell_monk_zen_pulse);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_ZEN_PULSE_HEAL });
+    }
+
+    void HealAlly()
+    {
+        Unit* ally = GetExplTargetUnit();
+        if (ally && ally->IsAlive() && GetHitDamage() > 0 && GetHitUnit() != ally)
+            GetCaster()->CastSpell(ally, SPELL_MONK_ZEN_PULSE_HEAL, true);
+    }
+
+    void Register() override
+    {
+        AfterHit += SpellHitFn(spell_monk_zen_pulse::HealAlly);
+    }
+};
+
+// 115098 - Chi Wave. Carry the number of remaining bounces on the missile,
+// so simultaneous waves and multiple monks never share a counter.
+class spell_monk_chi_wave : public SpellScript
+{
+    PrepareSpellScript(spell_monk_chi_wave);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_CHI_WAVE_HEAL_MISSILE, SPELL_MONK_CHI_WAVE_DAMAGE });
+    }
+
+    void Launch(SpellEffIndex /*effIndex*/)
+    {
+        Unit* caster = GetCaster();
+        Unit* target = GetHitUnit();
+        if (caster->IsValidAttackTarget(target))
+            caster->CastCustomSpell(SPELL_MONK_CHI_WAVE_DAMAGE, SPELLVALUE_BASE_POINT1, GetEffectValue(), target, true);
+        else if (caster->IsValidAssistTarget(target))
+            caster->CastCustomSpell(SPELL_MONK_CHI_WAVE_HEAL_MISSILE, SPELLVALUE_BASE_POINT1, GetEffectValue(), target, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_monk_chi_wave::Launch, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// 132464, 132467 - Chi Wave missiles
+class spell_monk_chi_wave_missile : public SpellScript
+{
+    PrepareSpellScript(spell_monk_chi_wave_missile);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_CHI_WAVE_HEAL, SPELL_MONK_CHI_WAVE_SELECTOR,
+            SPELL_MONK_CHI_WAVE_DAMAGE, SPELL_MONK_CHI_WAVE_HEAL_MISSILE });
+    }
+
+    void Bounce()
+    {
+        Unit* monk = GetOriginalCaster();
+        Unit* current = GetHitUnit();
+        if (!monk || !monk->IsAlive())
+            return;
+
+        bool healed = GetSpellInfo()->Id == SPELL_MONK_CHI_WAVE_HEAL_MISSILE;
+        if (healed)
+            monk->CastSpell(current, SPELL_MONK_CHI_WAVE_HEAL, true);
+
+        int32 remaining = GetSpellValue()->EffectBasePoints[EFFECT_1];
+        if (remaining <= 0)
+            return;
+
+        float radius = sSpellMgr->AssertSpellInfo(SPELL_MONK_CHI_WAVE_SELECTOR)->GetEffect(EFFECT_1)->CalcRadius(monk);
+        std::list<Unit*> nearby;
+        Trinity::AnyUnitInObjectRangeCheck check(current, radius);
+        Trinity::UnitListSearcher<Trinity::AnyUnitInObjectRangeCheck> searcher(current, nearby, check);
+        Cell::VisitAllObjects(current, searcher, radius);
+
+        Unit* next = nullptr;
+        for (Unit* unit : nearby)
+        {
+            if (unit == current || !unit->IsAlive() || !current->IsWithinLOSInMap(unit))
+                continue;
+
+            if (healed)
+            {
+                if (monk->IsValidAttackTarget(unit) && (!next || current->GetDistance(unit) < current->GetDistance(next)))
+                    next = unit;
+            }
+            else if (monk->IsFriendlyTo(unit) && monk->IsValidAssistTarget(unit) && (!next || unit->GetHealthPct() < next->GetHealthPct()))
+                next = unit;
+        }
+
+        if (next)
+            current->CastCustomSpell(healed ? SPELL_MONK_CHI_WAVE_DAMAGE : SPELL_MONK_CHI_WAVE_HEAL_MISSILE,
+                SPELLVALUE_BASE_POINT1, remaining - 1, next, true, nullptr, nullptr, monk->GetGUID());
+    }
+
+    void Register() override
+    {
+        AfterHit += SpellHitFn(spell_monk_chi_wave_missile::Bounce);
+    }
+};
+
+// 123986 - Chi Burst creates two co-moving spheres, one for each effect.
+struct at_monk_chi_burst : AreaTriggerAI
+{
+    explicit at_monk_chi_burst(AreaTrigger* trigger) : AreaTriggerAI(trigger), _origin(trigger->GetPosition()) { }
+
+    void OnCreate() override
+    {
+        if (at->GetEntry() == 5300)
+            if (Unit* caster = at->GetCaster())
+                OnUnitEnter(caster);
+    }
+
+    void OnUnitEnter(Unit* unit) override
+    {
+        Unit* caster = at->GetCaster();
+        if (!caster || !unit->IsAlive() || _hit.count(unit->GetGUID()))
+            return;
+
+        // Keep the leading and trailing edges inside the forward path.
+        if (unit != caster && (!_origin.HasInArc(float(M_PI), unit) || _origin.GetExactDist2d(unit) > 40.0f))
+            return;
+
+        if (at->GetEntry() == 5300)
+        {
+            if (caster->IsFriendlyTo(unit) && caster->IsValidAssistTarget(unit))
+            {
+                _hit.insert(unit->GetGUID());
+                caster->CastSpell(unit, SPELL_MONK_CHI_BURST_HEAL, true);
+            }
+        }
+        else if (caster->IsValidAttackTarget(unit))
+        {
+            _hit.insert(unit->GetGUID());
+            caster->CastSpell(unit, SPELL_MONK_CHI_BURST_DAMAGE, true);
+        }
+    }
+
+private:
+    Position _origin;
+    GuidUnorderedSet _hit;
+};
+
 void AddSC_monk_spell_scripts()
 {
     RegisterAuraScript(spell_monk_crackling_jade_lightning_knockback_proc_aura);
@@ -839,4 +998,8 @@ void AddSC_monk_spell_scripts()
     RegisterSpellScript(spell_monk_teachings_of_the_monastery);
     RegisterSpellScript(spell_monk_renewing_mist);
     RegisterAuraScript(spell_monk_renewing_mist_hot);
+    RegisterSpellScript(spell_monk_zen_pulse);
+    RegisterSpellScript(spell_monk_chi_wave);
+    RegisterSpellScript(spell_monk_chi_wave_missile);
+    RegisterAreaTriggerAI(at_monk_chi_burst);
 }

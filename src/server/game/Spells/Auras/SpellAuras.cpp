@@ -1046,6 +1046,12 @@ bool Aura::CanBeSaved() const
 
 bool Aura::IsSingleTargetWith(Aura const* aura) const
 {
+    // Eye of the Tiger and similar spells put a separate effect on the
+    // caster. Keep that effect when the single target debuff changes victim.
+    if (GetId() == aura->GetId() && !(GetEffectMask() & aura->GetEffectMask()) &&
+        (GetOwner()->GetGUID() == GetCasterGUID() || aura->GetOwner()->GetGUID() == aura->GetCasterGUID()))
+        return false;
+
     // Same spell?
     if (GetSpellInfo()->IsRankOf(aura->GetSpellInfo()))
         return true;

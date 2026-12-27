@@ -2520,6 +2520,13 @@ void SpellMgr::LoadSpellInfoCorrections()
 {
     uint32 oldMSTime = getMSTime();
 
+    // Zen Pulse damages enemies around the selected ally. Target 132 is
+    // unsupported in this client build's target table.
+    ApplySpellFix({ 124081 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_1))->TargetA = SpellImplicitTargetInfo(TARGET_DEST_TARGET_ANY);
+    });
+
     // Fists of Fury can be channeled while moving. The channel contains
     // the damage coefficient, but the cone is selected by its triggered spell.
     ApplySpellFix({ 113656 }, [](SpellInfo* spellInfo)
