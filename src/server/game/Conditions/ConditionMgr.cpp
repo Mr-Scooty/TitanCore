@@ -515,7 +515,10 @@ bool Condition::Meets(ConditionSourceInfo& sourceInfo) const
                 if (!obj)
                     break;
 
-                condMeets = (!player->GetQuestRewardStatus(obj->QuestID) && player->IsQuestObjectiveComplete(*obj));
+                // Area phases can query an objective long before the player accepts its quest.
+                QuestStatus status = player->GetQuestStatus(obj->QuestID);
+                condMeets = (status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE) &&
+                    !player->GetQuestRewardStatus(obj->QuestID) && player->IsQuestObjectiveComplete(*obj);
             }
             break;
         }
