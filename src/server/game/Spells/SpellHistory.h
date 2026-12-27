@@ -136,6 +136,7 @@ public:
     // Charges
     bool ConsumeCharge(uint32 chargeCategoryId);
     void RestoreCharge(uint32 chargeCategoryId);
+    void ReduceChargeCooldown(uint32 chargeCategoryId, std::chrono::milliseconds reduction);
     void ResetCharges(uint32 chargeCategoryId);
     void ResetAllCharges();
     bool HasCharge(uint32 chargeCategoryId) const;
@@ -152,6 +153,7 @@ public:
 
 private:
     Player* GetPlayerOwner() const;
+    void SendChargeUpdate(uint32 chargeCategoryId, std::deque<ChargeEntry> const& charges) const;
     void SendClearCooldowns(std::vector<int32> const& cooldowns) const;
     CooldownStorageType::iterator EraseCooldown(CooldownStorageType::iterator itr)
     {

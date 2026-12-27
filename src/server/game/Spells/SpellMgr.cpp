@@ -2520,6 +2520,32 @@ void SpellMgr::LoadSpellInfoCorrections()
 {
     uint32 oldMSTime = getMSTime();
 
+    // Fists of Fury can be channeled while moving. The channel contains
+    // the damage coefficient, but the cone is selected by its triggered spell.
+    ApplySpellFix({ 113656 }, [](SpellInfo* spellInfo)
+    {
+        spellInfo->AttributesEx5 |= SPELL_ATTR5_CAN_CHANNEL_WHEN_MOVING;
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_4))->Effect = SPELL_EFFECT_DUMMY;
+    });
+    ApplySpellFix({ 117418 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->BonusCoefficientFromAP =
+            sSpellMgr->AssertSpellInfo(113656)->GetEffect(EFFECT_4)->BonusCoefficientFromAP;
+    });
+    // The cone reapplies the visual marker each pulse. It must expire if
+    // the victim moves out of the cone or the channel is interrupted.
+    ApplySpellFix({ 123154 }, [](SpellInfo* spellInfo)
+    {
+        spellInfo->DurationEntry = sSpellDurationStore.LookupEntry(36); // 1 second
+    });
+
+    // Zen Pilgrimage has a server-side trigger with no spell ID. The
+    // destination area grants the return spell after the map transfer.
+    ApplySpellFix({ 126892 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_1))->Effect = SPELL_EFFECT_DUMMY;
+    });
+
     ApplySpellFix({
         63026, // Summon Aspirant Test NPC (HACK: Target shouldn't be changed)
         63137  // Summon Valiant Test (HACK: Target shouldn't be changed; summon position should be untied from spell destination)

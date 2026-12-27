@@ -415,6 +415,16 @@ void WorldSession::HandleCancelGrowthAuraOpcode(WorldPackets::Spells::CancelGrow
     });
 }
 
+void WorldSession::HandleCancelModSpeedNoControlAuras(WorldPackets::Spells::CancelModSpeedNoControlAuras& /*packet*/)
+{
+    // The client ends Roll early when it hits an obstacle.
+    _player->RemoveAurasByType(SPELL_AURA_MOD_SPEED_NO_CONTROL, [this](AuraApplication const* application)
+    {
+        return application->GetBase()->GetCasterGUID() == _player->GetGUID() &&
+            application->GetBase()->GetSpellInfo()->IsPositive();
+    });
+}
+
 void WorldSession::HandleCancelMountAuraOpcode(WorldPackets::Spells::CancelMountAura& /*cancelMountAura*/)
 {
     _player->RemoveAurasByType(SPELL_AURA_MOUNTED, [](AuraApplication const* aurApp)

@@ -645,6 +645,7 @@ namespace WorldPackets
         class CancelAutoRepeatSpell;
         class CancelChannelling;
         class CancelGrowthAura;
+        class CancelModSpeedNoControlAuras;
         class CancelMountAura;
         class PetCancelAura;
         class RequestCategoryCooldowns;
@@ -1423,6 +1424,7 @@ class TC_GAME_API WorldSession
         void HandleCancelCastOpcode(WorldPackets::Spells::CancelCast& packet);
         void HandleCancelAuraOpcode(WorldPackets::Spells::CancelAura& cancelAura);
         void HandleCancelGrowthAuraOpcode(WorldPackets::Spells::CancelGrowthAura& cancelGrowthAura);
+        void HandleCancelModSpeedNoControlAuras(WorldPackets::Spells::CancelModSpeedNoControlAuras& packet);
         void HandleCancelMountAuraOpcode(WorldPackets::Spells::CancelMountAura& cancelMountAura);
         void HandleCancelAutoRepeatSpellOpcode(WorldPackets::Spells::CancelAutoRepeatSpell& cancelAutoRepeatSpell);
         void HandleMissileTrajectoryCollision(WorldPackets::Spells::MissileTrajectoryCollision& packet);

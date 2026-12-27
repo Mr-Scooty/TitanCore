@@ -748,18 +748,44 @@ void SpellHistory::RestoreCharge(uint32 chargeCategoryId)
     if (itr != _categoryCharges.end() && !itr->second.empty())
     {
         itr->second.pop_back();
+        SendChargeUpdate(chargeCategoryId, itr->second);
+    }
+}
 
-        if (Player* player = GetPlayerOwner())
-        {
-            WorldPackets::Spells::SetSpellCharges setSpellCharges;
-            setSpellCharges.Category = chargeCategoryId;
-            if (!itr->second.empty())
-                setSpellCharges.NextRecoveryTime = uint32(std::chrono::duration_cast<std::chrono::milliseconds>(itr->second.front().RechargeEnd - Clock::now()).count());
-            setSpellCharges.ConsumedCharges = uint8(itr->second.size());
-            setSpellCharges.IsPet = player != _owner;
+void SpellHistory::ReduceChargeCooldown(uint32 chargeCategoryId, std::chrono::milliseconds reduction)
+{
+    auto itr = _categoryCharges.find(chargeCategoryId);
+    if (itr == _categoryCharges.end() || itr->second.empty() || reduction.count() <= 0)
+        return;
 
-            player->SendDirectMessage(setSpellCharges.Write());
-        }
+    // Charges recover in series. Move the whole queue so excess reduction
+    // on the first charge carries over without shortening each later interval.
+    auto& charges = itr->second;
+    for (ChargeEntry& charge : charges)
+    {
+        charge.RechargeStart -= reduction;
+        charge.RechargeEnd -= reduction;
+    }
+
+    Clock::time_point now = Clock::now();
+    while (!charges.empty() && charges.front().RechargeEnd <= now)
+        charges.pop_front();
+
+    SendChargeUpdate(chargeCategoryId, charges);
+}
+
+void SpellHistory::SendChargeUpdate(uint32 chargeCategoryId, std::deque<ChargeEntry> const& charges) const
+{
+    if (Player* player = GetPlayerOwner())
+    {
+        WorldPackets::Spells::SetSpellCharges packet;
+        packet.Category = chargeCategoryId;
+        Clock::time_point now = Clock::now();
+        if (!charges.empty() && charges.front().RechargeEnd > now)
+            packet.NextRecoveryTime = uint32(std::chrono::duration_cast<std::chrono::milliseconds>(charges.front().RechargeEnd - now).count());
+        packet.ConsumedCharges = uint8(charges.size());
+        packet.IsPet = player != _owner;
+        player->SendDirectMessage(packet.Write());
     }
 }
 
@@ -832,7 +858,7 @@ int32 SpellHistory::GetChargeRecoveryTime(uint32 chargeCategoryId) const
     if (_owner->HasAuraType(SPELL_AURA_CHARGE_RECOVERY_AFFECTED_BY_HASTE))
         recoveryTimeF *= _owner->GetFloatValue(UNIT_MOD_CAST_HASTE);
 
-    if (_owner->HasAuraType(SPELL_AURA_CHARGE_RECOVERY_AFFECTED_BY_HASTE_REGEN))
+    if (_owner->HasAuraTypeWithMiscvalue(SPELL_AURA_CHARGE_RECOVERY_AFFECTED_BY_HASTE_REGEN, chargeCategoryId))
         recoveryTimeF *= _owner->GetFloatValue(UNIT_FIELD_MOD_HASTE_REGEN);
 
     return int32(std::floor(recoveryTimeF));

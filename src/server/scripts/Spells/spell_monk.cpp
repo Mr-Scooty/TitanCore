@@ -21,51 +21,41 @@
  */
 
 #include "ScriptMgr.h"
+#include "MapManager.h"
+#include "Player.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
+#include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SpellScript.h"
 #include "Unit.h"
+#include <cmath>
 
 enum MonkSpells
 {
+    SPELL_MONK_BREWMASTER                               = 137023,
+    SPELL_MONK_COMBAT_CONDITIONING                      = 128595,
     SPELL_MONK_CRACKLING_JADE_LIGHTNING_CHANNEL         = 117952,
-    SPELL_MONK_CRACKLING_JADE_LIGHTNING_CHI_PROC        = 123333,
     SPELL_MONK_CRACKLING_JADE_LIGHTNING_KNOCKBACK       = 117962,
     SPELL_MONK_CRACKLING_JADE_LIGHTNING_KNOCKBACK_CD    = 117953,
-    SPELL_MONK_PROVOKE_SINGLE_TARGET                    = 116189,
+    SPELL_MONK_DISABLE_ROOT                             = 116706,
+    SPELL_MONK_FISTS_OF_FURY_DAMAGE                     = 117418,
+    SPELL_MONK_IRONSKIN_BREW                            = 115308,
+    SPELL_MONK_IRONSKIN_BREW_BUFF                       = 215479,
+    SPELL_MONK_MORTAL_WOUNDS                            = 115804,
     SPELL_MONK_PROVOKE_AOE                              = 118635,
-    SPELL_MONK_SOOTHING_MIST                            = 115175,
-    SPELL_MONK_STANCE_OF_THE_SPIRITED_CRANE             = 154436,
-    SPELL_MONK_SURGING_MIST_HEAL                        = 116995,
-};
-
-// 117952 - Crackling Jade Lightning
-class spell_monk_crackling_jade_lightning : public AuraScript
-{
-    PrepareAuraScript(spell_monk_crackling_jade_lightning);
-
-    bool Validate(SpellInfo const* /*spellInfo*/) override
-    {
-        return ValidateSpellInfo(
-        {
-            SPELL_MONK_STANCE_OF_THE_SPIRITED_CRANE,
-            SPELL_MONK_CRACKLING_JADE_LIGHTNING_CHI_PROC
-        });
-    }
-
-    void OnTick(AuraEffect const* /*aurEff*/)
-    {
-        if (Unit* caster = GetCaster())
-            if (caster->HasAura(SPELL_MONK_STANCE_OF_THE_SPIRITED_CRANE))
-                caster->CastSpell(caster, SPELL_MONK_CRACKLING_JADE_LIGHTNING_CHI_PROC, TRIGGERED_FULL_MASK);
-    }
-
-    void Register() override
-    {
-        OnEffectPeriodic += AuraEffectPeriodicFn(spell_monk_crackling_jade_lightning::OnTick, EFFECT_0, SPELL_AURA_PERIODIC_DAMAGE);
-    }
+    SPELL_MONK_PROVOKE_SINGLE_TARGET                    = 116189,
+    SPELL_MONK_ROLL_BACKWARD                            = 109131,
+    SPELL_MONK_ROLL_FORWARD                             = 107427,
+    SPELL_MONK_STAGGER_DAMAGE                           = 124255,
+    SPELL_MONK_STAGGER_HEAVY                            = 124273,
+    SPELL_MONK_STAGGER_LIGHT                            = 124275,
+    SPELL_MONK_STAGGER_MODERATE                         = 124274,
+    SPELL_MONK_TIGER_PALM                               = 100780,
+    SPELL_MONK_ZEN_RETURN                               = 126895,
+    SPELL_MONK_ZEN_RETURN_AURA                          = 126896,
+    SPELL_MONK_ZEN_STORAGE                              = 126893
 };
 
 // 117959 - Crackling Jade Lightning
@@ -115,7 +105,7 @@ class spell_monk_provoke : public SpellScript
 {
     PrepareSpellScript(spell_monk_provoke);
 
-    static uint32 const BlackOxStatusEntry = 61146;
+    static uint32 const BlackOxStatueEntry = 61146;
 
     bool Validate(SpellInfo const* spellInfo) override
     {
@@ -130,7 +120,10 @@ class spell_monk_provoke : public SpellScript
 
     SpellCastResult CheckExplicitTarget()
     {
-        if (GetExplTargetUnit()->GetEntry() != BlackOxStatusEntry)
+        if (!GetExplTargetUnit())
+            return SPELL_FAILED_BAD_TARGETS;
+
+        if (GetExplTargetUnit()->GetEntry() != BlackOxStatueEntry)
         {
             SpellInfo const* singleTarget = sSpellMgr->AssertSpellInfo(SPELL_MONK_PROVOKE_SINGLE_TARGET);
             SpellCastResult singleTargetExplicitResult = singleTarget->CheckExplicitTarget(GetCaster(), GetExplTargetUnit());
@@ -146,7 +139,7 @@ class spell_monk_provoke : public SpellScript
     void HandleDummy(SpellEffIndex effIndex)
     {
         PreventHitDefaultEffect(effIndex);
-        if (GetHitUnit()->GetEntry() != BlackOxStatusEntry)
+        if (GetHitUnit()->GetEntry() != BlackOxStatueEntry)
             GetCaster()->CastSpell(GetHitUnit(), SPELL_MONK_PROVOKE_SINGLE_TARGET, true);
         else
             GetCaster()->CastSpell(GetHitUnit(), SPELL_MONK_PROVOKE_AOE, true);
@@ -159,9 +152,473 @@ class spell_monk_provoke : public SpellScript
     }
 };
 
+// 109132 - Roll. The client supplies direction and handles movement for aura 373.
+class spell_monk_roll : public SpellScript
+{
+    PrepareSpellScript(spell_monk_roll);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_ROLL_FORWARD, SPELL_MONK_ROLL_BACKWARD });
+    }
+
+    SpellCastResult CheckRoot()
+    {
+        return GetCaster()->HasUnitState(UNIT_STATE_ROOT) ? SPELL_FAILED_ROOTED : SPELL_CAST_OK;
+    }
+
+    void HandleRoll(SpellEffIndex /*effIndex*/)
+    {
+        Unit* caster = GetCaster();
+        caster->CastSpell(caster, caster->HasUnitMovementFlag(MOVEMENTFLAG_BACKWARD) ?
+            SPELL_MONK_ROLL_BACKWARD : SPELL_MONK_ROLL_FORWARD, true);
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_monk_roll::CheckRoot);
+        OnEffectHitTarget += SpellEffectFn(spell_monk_roll::HandleRoll, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// 126892 - Zen Pilgrimage. Keep the origin in the client's storage aura.
+// Both base and current effect amounts are persisted, including across logout.
+class spell_monk_zen_pilgrimage : public SpellScript
+{
+    PrepareSpellScript(spell_monk_zen_pilgrimage);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_ZEN_STORAGE, SPELL_MONK_ZEN_RETURN_AURA });
+    }
+
+    SpellCastResult CheckLocation()
+    {
+        if (GetCaster()->GetTransport() || GetCaster()->GetVehicle())
+            return SPELL_FAILED_NOT_ON_TRANSPORT;
+        return SPELL_CAST_OK;
+    }
+
+    void SavePosition(SpellEffIndex /*effIndex*/)
+    {
+        Unit* caster = GetCaster();
+        caster->RemoveAurasDueToSpell(SPELL_MONK_ZEN_STORAGE);
+        int32 map = caster->GetMapId();
+        int32 facing = int32(std::round(caster->GetOrientation() * 1000));
+        caster->CastCustomSpell(caster, SPELL_MONK_ZEN_STORAGE, &map, &facing, nullptr, true);
+        if (Aura* storage = caster->GetAura(SPELL_MONK_ZEN_STORAGE))
+        {
+            storage->GetEffect(EFFECT_0)->SetAmount(int32(std::round(caster->GetPositionX() * 100)));
+            storage->GetEffect(EFFECT_1)->SetAmount(int32(std::round(caster->GetPositionY() * 100)));
+            storage->GetEffect(EFFECT_2)->SetAmount(int32(std::round(caster->GetPositionZ() * 100)));
+        }
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_monk_zen_pilgrimage::CheckLocation);
+        OnEffectHitTarget += SpellEffectFn(spell_monk_zen_pilgrimage::SavePosition, EFFECT_0, SPELL_EFFECT_TELEPORT_UNITS);
+    }
+};
+
+// 126896 - Only active in the Peak of Serenity while an origin is stored.
+class spell_monk_zen_pilgrimage_aura : public AuraScript
+{
+    PrepareAuraScript(spell_monk_zen_pilgrimage_aura);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_ZEN_RETURN, SPELL_MONK_ZEN_STORAGE });
+    }
+
+    void OnApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (Player* player = GetTarget()->ToPlayer())
+            player->AddTemporarySpell(SPELL_MONK_ZEN_RETURN);
+    }
+
+    void OnRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (Player* player = GetTarget()->ToPlayer())
+        {
+            player->RemoveTemporarySpell(SPELL_MONK_ZEN_RETURN);
+            player->RemoveAurasDueToSpell(SPELL_MONK_ZEN_STORAGE);
+        }
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_monk_zen_pilgrimage_aura::OnApply, EFFECT_0, SPELL_AURA_OVERRIDE_ACTIONBAR_SPELLS, AURA_EFFECT_HANDLE_REAL);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_monk_zen_pilgrimage_aura::OnRemove, EFFECT_0, SPELL_AURA_OVERRIDE_ACTIONBAR_SPELLS, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 126895 - Zen Pilgrimage: Return
+class spell_monk_zen_pilgrimage_return : public SpellScript
+{
+    PrepareSpellScript(spell_monk_zen_pilgrimage_return);
+
+    SpellCastResult CheckOrigin()
+    {
+        Unit* caster = GetCaster();
+        Aura const* storage = caster->GetAura(SPELL_MONK_ZEN_STORAGE, caster->GetGUID());
+        if (!storage || !caster->HasAura(SPELL_MONK_ZEN_RETURN_AURA) ||
+            !storage->HasEffect(EFFECT_0) || !storage->HasEffect(EFFECT_1) || !storage->HasEffect(EFFECT_2))
+            return SPELL_FAILED_NOT_HERE;
+
+        _origin = WorldLocation(storage->GetEffect(EFFECT_0)->GetBaseAmount(),
+            storage->GetEffect(EFFECT_0)->GetAmount() / 100.0f, storage->GetEffect(EFFECT_1)->GetAmount() / 100.0f,
+            storage->GetEffect(EFFECT_2)->GetAmount() / 100.0f, storage->GetEffect(EFFECT_1)->GetBaseAmount() / 1000.0f);
+        return MapManager::IsValidMapCoord(_origin) ? SPELL_CAST_OK : SPELL_FAILED_NOT_HERE;
+    }
+
+    void HandleReturn(SpellEffIndex /*effIndex*/)
+    {
+        if (Player* player = GetCaster()->ToPlayer())
+            if (player->TeleportTo(_origin, TELE_TO_SPELL))
+                player->RemoveAurasDueToSpell(SPELL_MONK_ZEN_RETURN_AURA);
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_monk_zen_pilgrimage_return::CheckOrigin);
+        OnEffectHitTarget += SpellEffectFn(spell_monk_zen_pilgrimage_return::HandleReturn, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
+    }
+
+    WorldLocation _origin;
+};
+
+// 116095 - Disable
+class spell_monk_disable : public SpellScript
+{
+    PrepareSpellScript(spell_monk_disable);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_DISABLE_ROOT });
+    }
+
+    void CheckSnare(SpellMissInfo /*missInfo*/)
+    {
+        _snared = GetHitUnit()->HasAuraType(SPELL_AURA_MOD_DECREASE_SPEED);
+    }
+
+    void HandleSnare()
+    {
+        if (_snared)
+            GetCaster()->CastSpell(GetHitUnit(), SPELL_MONK_DISABLE_ROOT, true);
+    }
+
+    void Register() override
+    {
+        BeforeHit += BeforeSpellHitFn(spell_monk_disable::CheckSnare);
+        AfterHit += SpellHitFn(spell_monk_disable::HandleSnare);
+    }
+
+    bool _snared = false;
+};
+
+// 116095 - Only the monk who applied Disable can refresh it with melee attacks.
+class spell_monk_disable_aura : public AuraScript
+{
+    PrepareAuraScript(spell_monk_disable_aura);
+
+    void RefreshOnHit(ProcEventInfo& eventInfo)
+    {
+        PreventDefaultAction();
+        if (eventInfo.GetActor()->GetGUID() == GetCasterGUID())
+            GetAura()->RefreshDuration();
+    }
+
+    void Register() override
+    {
+        OnProc += AuraProcFn(spell_monk_disable_aura::RefreshOnHit);
+    }
+};
+
+// 185099 - Rising Sun Kick (damage)
+class spell_monk_rising_sun_kick : public SpellScript
+{
+    PrepareSpellScript(spell_monk_rising_sun_kick);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_COMBAT_CONDITIONING, SPELL_MONK_MORTAL_WOUNDS });
+    }
+
+    void HandleHit()
+    {
+        if (GetCaster()->HasAura(SPELL_MONK_COMBAT_CONDITIONING))
+            GetCaster()->CastSpell(GetHitUnit(), SPELL_MONK_MORTAL_WOUNDS, true);
+    }
+
+    void Register() override
+    {
+        AfterHit += SpellHitFn(spell_monk_rising_sun_kick::HandleHit);
+    }
+};
+
+// 113656 - Fists of Fury
+class spell_monk_fists_of_fury : public AuraScript
+{
+    PrepareAuraScript(spell_monk_fists_of_fury);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_FISTS_OF_FURY_DAMAGE });
+    }
+
+    void CalculatePeriod(AuraEffect const* /*aurEff*/, bool& /*isPeriodic*/, int32& period)
+    {
+        // The 166 ms period in the DB2 is the visual cadence. The five damage
+        // pulses start on application and follow the hasted channel duration.
+        period = GetSpellInfo()->GetDuration() / 4;
+    }
+
+    void HandleTick(AuraEffect const* aurEff)
+    {
+        if (aurEff->GetTickNumber() <= 5)
+            GetTarget()->CastSpell(nullptr, SPELL_MONK_FISTS_OF_FURY_DAMAGE, true, nullptr, aurEff);
+    }
+
+    void Register() override
+    {
+        DoEffectCalcPeriodic += AuraEffectCalcPeriodicFn(spell_monk_fists_of_fury::CalculatePeriod, EFFECT_2, SPELL_AURA_PERIODIC_DUMMY);
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_monk_fists_of_fury::HandleTick, EFFECT_2, SPELL_AURA_PERIODIC_DUMMY);
+    }
+};
+
+// 100780 - Tiger Palm, 121253 - Keg Smash
+class spell_monk_brew_cooldown : public SpellScript
+{
+    PrepareSpellScript(spell_monk_brew_cooldown);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_BREWMASTER, SPELL_MONK_IRONSKIN_BREW });
+    }
+
+    void ReduceCooldown(SpellEffIndex /*effIndex*/)
+    {
+        Unit* caster = GetCaster();
+        if (caster->HasAura(SPELL_MONK_BREWMASTER))
+        {
+            uint32 category = sSpellMgr->AssertSpellInfo(SPELL_MONK_IRONSKIN_BREW)->ChargeCategoryId;
+            caster->GetSpellHistory()->ReduceChargeCooldown(category, Seconds(GetEffectValue()));
+        }
+    }
+
+    void Register() override
+    {
+        // Keg Smash applies this effect to the caster once, regardless of how many enemies it hits.
+        OnEffectHitTarget += SpellEffectFn(spell_monk_brew_cooldown::ReduceCooldown,
+            m_scriptSpellId == SPELL_MONK_TIGER_PALM ? EFFECT_2 : EFFECT_3, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// 115308 - Ironskin Brew
+class spell_monk_ironskin_brew : public SpellScript
+{
+    PrepareSpellScript(spell_monk_ironskin_brew);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_MONK_IRONSKIN_BREW_BUFF });
+    }
+
+    void HandleBrew(SpellEffIndex /*effIndex*/)
+    {
+        Unit* caster = GetCaster();
+        if (Aura* brew = caster->GetAura(SPELL_MONK_IRONSKIN_BREW_BUFF))
+        {
+            int32 duration = brew->GetMaxDuration();
+            int32 limit = duration * brew->GetEffect(EFFECT_1)->GetAmount();
+            brew->SetDuration(std::min(brew->GetDuration() + duration, limit));
+        }
+        else
+            caster->CastSpell(caster, SPELL_MONK_IRONSKIN_BREW_BUFF, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_monk_ironskin_brew::HandleBrew, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+namespace
+{
+    // Round cumulative damage instead of each individual tick. For example,
+    // a ten-point pool spread over twenty ticks deals one every other tick.
+    int32 StaggerTick(int32 total, int32 remaining, int32 ticksLeft, int32 ticks)
+    {
+        int32 after = int32((int64(total) * (ticksLeft - 1) + ticks / 2) / ticks);
+        return std::max(0, remaining - after);
+    }
+
+    // The client displays one of three debuffs, with the next tick and total
+    // remaining in effects 0 and 1. The hidden damage aura owns the pool.
+    void UpdateStaggerDisplay(Unit* monk, int32 remaining, int32 tick, int32 duration)
+    {
+        uint32 severity = 0;
+        if (remaining > 0)
+        {
+            uint64 scaled = uint64(remaining) * 3;
+            severity = scaled >= uint64(monk->GetMaxHealth()) * 2 ? SPELL_MONK_STAGGER_HEAVY :
+                scaled >= monk->GetMaxHealth() ? SPELL_MONK_STAGGER_MODERATE : SPELL_MONK_STAGGER_LIGHT;
+        }
+
+        for (uint32 id : { SPELL_MONK_STAGGER_LIGHT, SPELL_MONK_STAGGER_MODERATE, SPELL_MONK_STAGGER_HEAVY })
+            if (id != severity)
+                monk->RemoveAurasDueToSpell(id);
+
+        if (!severity)
+            return;
+
+        Aura* display = monk->GetAura(severity);
+        if (!display)
+            display = monk->AddAura(severity, monk);
+
+        if (display)
+        {
+            display->GetEffect(EFFECT_0)->ChangeAmount(tick);
+            display->GetEffect(EFFECT_1)->ChangeAmount(remaining);
+            display->SetDuration(duration);
+        }
+    }
+}
+
+// 115069 - Stagger
+class spell_monk_stagger : public AuraScript
+{
+    PrepareAuraScript(spell_monk_stagger);
+
+    bool Validate(SpellInfo const* spellInfo) override
+    {
+        return spellInfo->GetEffect(EFFECT_8) && ValidateSpellInfo({ SPELL_MONK_IRONSKIN_BREW_BUFF,
+            SPELL_MONK_STAGGER_DAMAGE, SPELL_MONK_STAGGER_LIGHT, SPELL_MONK_STAGGER_MODERATE, SPELL_MONK_STAGGER_HEAVY });
+    }
+
+    void CalculateAmount(AuraEffect const* /*aurEff*/, int32& amount, bool& /*canBeRecalculated*/)
+    {
+        // These absorbs are permanent, not two shields worth ten hit points.
+        amount = -1;
+    }
+
+    void Absorb(AuraEffect* aurEff, DamageInfo& damage, uint32& absorbAmount)
+    {
+        if (damage.GetSpellInfo() && damage.GetSpellInfo()->Id == SPELL_MONK_STAGGER_DAMAGE)
+            return;
+
+        // A mixed physical/magic school can match both absorb masks.
+        if (aurEff->GetEffIndex() == EFFECT_3 && (damage.GetSchoolMask() & SPELL_SCHOOL_MASK_NORMAL))
+            return;
+
+        Unit* monk = GetTarget();
+        int32 percent = GetSpellInfo()->GetEffect(EFFECT_8)->CalcValue(monk);
+        if (AuraEffect const* brew = monk->GetAuraEffect(SPELL_MONK_IRONSKIN_BREW_BUFF, EFFECT_0))
+            percent += brew->GetAmount();
+
+        if (aurEff->GetEffIndex() == EFFECT_3)
+            percent = CalculatePct(percent, GetEffect(EFFECT_0)->GetAmount());
+
+        uint32 deferred = CalculatePct(damage.GetDamage(), std::min(percent, 100));
+        if (!deferred)
+            return;
+
+        Aura* pool = monk->GetAura(SPELL_MONK_STAGGER_DAMAGE);
+        if (!pool)
+            pool = monk->AddAura(SPELL_MONK_STAGGER_DAMAGE, monk);
+        if (!pool)
+            return;
+
+        AuraEffect* remaining = pool->GetEffect(EFFECT_1);
+        AuraEffect* periodic = pool->GetEffect(EFFECT_0);
+        absorbAmount = std::min<uint32>(deferred, INT32_MAX - remaining->GetAmount());
+        int32 total = remaining->GetAmount() + absorbAmount;
+        remaining->SetAmount(total);
+
+        // Spread all outstanding damage over the new ten seconds, preserving
+        // the pending half-second tick even if the monk is hit continuously.
+        int32 duration = sSpellMgr->AssertSpellInfo(SPELL_MONK_STAGGER_LIGHT)->GetDuration();
+        pool->SetMaxDuration(duration);
+        pool->SetDuration(duration);
+        periodic->ResetPeriodic();
+        periodic->SetAmount(total);
+        int32 ticks = std::max(1, periodic->GetTotalTicks());
+        UpdateStaggerDisplay(monk, total, StaggerTick(total, total, ticks, ticks), duration);
+    }
+
+    void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        GetTarget()->RemoveAurasDueToSpell(SPELL_MONK_STAGGER_DAMAGE);
+    }
+
+    void Register() override
+    {
+        DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_monk_stagger::CalculateAmount, EFFECT_ALL, SPELL_AURA_SCHOOL_ABSORB);
+        OnEffectAbsorb += AuraEffectAbsorbFn(spell_monk_stagger::Absorb, EFFECT_2);
+        OnEffectAbsorb += AuraEffectAbsorbFn(spell_monk_stagger::Absorb, EFFECT_3);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_monk_stagger::HandleRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 124255 - Stagger (delayed damage)
+class spell_monk_stagger_damage : public AuraScript
+{
+    PrepareAuraScript(spell_monk_stagger_damage);
+
+    void HandleTick(AuraEffect const* periodic)
+    {
+        AuraEffect* pool = GetEffect(EFFECT_1);
+        int32 remaining = pool->GetAmount();
+        if (remaining <= 0)
+        {
+            PreventDefaultAction();
+            Remove();
+            return;
+        }
+
+        int32 ticks = std::max(1, periodic->GetTotalTicks());
+        int32 ticksLeft = std::max(1, ticks - int32(periodic->GetTickNumber()) + 1);
+        int32 amount = StaggerTick(periodic->GetAmount(), remaining, ticksLeft, ticks);
+        GetEffect(EFFECT_0)->SetDamage(amount);
+        GetEffect(EFFECT_0)->SetCritChance(0.0f);
+        remaining -= amount;
+        pool->SetAmount(remaining);
+        if (!remaining)
+            SetDuration(0);
+        else
+            UpdateStaggerDisplay(GetTarget(), remaining, StaggerTick(periodic->GetAmount(), remaining, ticksLeft - 1, ticks), GetDuration());
+        if (!amount)
+            PreventDefaultAction();
+    }
+
+    void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        UpdateStaggerDisplay(GetTarget(), 0, 0, 0);
+    }
+
+    void Register() override
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_monk_stagger_damage::HandleTick, EFFECT_0, SPELL_AURA_PERIODIC_DAMAGE);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_monk_stagger_damage::HandleRemove, EFFECT_0, SPELL_AURA_PERIODIC_DAMAGE, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
 void AddSC_monk_spell_scripts()
 {
-    RegisterAuraScript(spell_monk_crackling_jade_lightning);
     RegisterAuraScript(spell_monk_crackling_jade_lightning_knockback_proc_aura);
     RegisterSpellScript(spell_monk_provoke);
+    RegisterSpellScript(spell_monk_roll);
+    RegisterSpellScript(spell_monk_zen_pilgrimage);
+    RegisterAuraScript(spell_monk_zen_pilgrimage_aura);
+    RegisterSpellScript(spell_monk_zen_pilgrimage_return);
+    RegisterSpellScript(spell_monk_disable);
+    RegisterAuraScript(spell_monk_disable_aura);
+    RegisterSpellScript(spell_monk_rising_sun_kick);
+    RegisterAuraScript(spell_monk_fists_of_fury);
+    RegisterSpellScript(spell_monk_brew_cooldown);
+    RegisterSpellScript(spell_monk_ironskin_brew);
+    RegisterAuraScript(spell_monk_stagger);
+    RegisterAuraScript(spell_monk_stagger_damage);
 }
