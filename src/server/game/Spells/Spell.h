@@ -216,6 +216,10 @@ class TC_GAME_API SpellCastTargets
         ObjectGuid GetOrigUnitTargetGUID() const;
         void SetOrigUnitTarget(Unit* target);
 
+        // Scripts can share hit history across triggered spells from one cast.
+        void SetSharedHitTargets(std::shared_ptr<GuidUnorderedSet> const& targets) { m_sharedHitTargets = targets; }
+        GuidUnorderedSet* GetSharedHitTargets() const { return m_sharedHitTargets.get(); }
+
         ObjectGuid GetUnitTargetGUID() const;
         Unit* GetUnitTarget() const;
         void SetUnitTarget(Unit* target);
@@ -292,6 +296,7 @@ class TC_GAME_API SpellCastTargets
 
         float m_pitch, m_speed;
         std::string m_strTarget;
+        std::shared_ptr<GuidUnorderedSet> m_sharedHitTargets;
 };
 
 struct SpellValue

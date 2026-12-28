@@ -97,6 +97,12 @@ Test each column with a separate build. These are the four rows available by lev
 | Unholy 59 | Unholy Frenzy adds attack speed with each burst extending its duration. | Castigator adds wounds on Festering Strike criticals and bursts extras on Scourge Strike criticals. | Clawing Shadows replaces Scourge Strike with a ranged shadow attack. |
 | Unholy 60 | Sludge Belcher replaces the ghoul. Check Cleaver, Smash, Hook and Protective Bile. | Asphyxiate stuns the enemy. | Debilitating Infestation slows enemies infected by Outbreak. |
 
+### Glacial Advance regression check
+
+At level 59 or 60, cast Glacial Advance (194913) on flat ground with two enemies 3.60 yards ahead. After the 100 ms spike, move one enemy to 3.90 yards before the 150 ms spike. Leave the other still. Check the combat log for one damage event from spell 195975 per enemy. Repeat one yard to either side of the centerline.
+
+An enemy immune to the first spike should still take a hit if its immunity ends before it moves into the next spike. Cast again on the same enemies, then have two Frost Death Knights cast together. Each cast should hit each eligible enemy once.
+
 ## Reference points and remaining client checks
 
 The [Legion Death Knight module](https://github.com/simulationcraft/simc/blob/7742eb65075a74ebbd2e66799f122d7d58f121ce/engine/class_modules/sc_death_knight.cpp) and [pet model](https://github.com/simulationcraft/simc/blob/7742eb65075a74ebbd2e66799f122d7d58f121ce/engine/player/sc_pet.cpp) provide cross-checks for proc behavior, wound interactions and inherited stats. Simulated pet damage is an estimate. The Skulker uses a 2.7-second attack interval, 230% of owner attack power and half damage to secondary targets. Where the database lacks an abomination stat row it uses the ghoul's row.

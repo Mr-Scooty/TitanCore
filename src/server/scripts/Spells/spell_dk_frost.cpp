@@ -24,6 +24,7 @@
 #include "SpellHistory.h"
 #include "SpellMgr.h"
 #include "SpellScript.h"
+#include <memory>
 
 namespace
 {
@@ -326,8 +327,8 @@ class spell_dk_remorseless_winter : public SpellScript
 class GlacialSpikeEvent : public BasicEvent
 {
 public:
-    GlacialSpikeEvent(Unit* caster, Position const& location) :
-        _caster(caster), _location(caster->GetMapId(), location) { }
+    GlacialSpikeEvent(Unit* caster, Position const& location, std::shared_ptr<GuidUnorderedSet> const& hitTargets) :
+        _caster(caster), _location(caster->GetMapId(), location), _hitTargets(hitTargets) { }
 
     bool Execute(uint64 /*time*/, uint32 /*diff*/) override
     {
@@ -335,6 +336,7 @@ public:
         {
             SpellCastTargets targets;
             targets.SetDst(_location);
+            targets.SetSharedHitTargets(_hitTargets);
             _caster->CastSpell(targets, sSpellMgr->AssertSpellInfo(SPELL_GLACIAL_ADVANCE_DAMAGE), nullptr, TRIGGERED_FULL_MASK);
         }
         return true;
@@ -343,6 +345,7 @@ public:
 private:
     Unit* _caster;
     WorldLocation _location;
+    std::shared_ptr<GuidUnorderedSet> _hitTargets;
 };
 
 class spell_dk_glacial_advance : public SpellScript
@@ -363,11 +366,12 @@ class spell_dk_glacial_advance : public SpellScript
 
         Position end = caster->GetFirstCollisionPosition(GetEffectInfo()->MaxRadiusEntry->RadiusMax, 0.0f);
         float distance = caster->GetExactDist2d(&end);
+        auto hitTargets = std::make_shared<GuidUnorderedSet>();
         for (uint32 step = 1; step * spacing <= distance + 0.01f; ++step)
         {
             Position point = caster->GetPosition();
             caster->MovePosition(point, step * spacing, 0.0f);
-            caster->m_Events.AddEvent(new GlacialSpikeEvent(caster, point), caster->m_Events.CalculateTime(step * 50));
+            caster->m_Events.AddEvent(new GlacialSpikeEvent(caster, point, hitTargets), caster->m_Events.CalculateTime(step * 50));
         }
     }
 
@@ -392,16 +396,25 @@ class spell_dk_glacial_spike : public SpellScript
         float half = GetEffectInfo(EFFECT_0)->CalcRadius(GetCaster()) * 0.5f;
         float dx = std::cos(point->GetOrientation());
         float dy = std::sin(point->GetOrientation());
+        GuidUnorderedSet const* hitTargets = GetSpell()->m_targets.GetSharedHitTargets();
         targets.remove_if([=](WorldObject const* target)
         {
             float offset = (target->GetPositionX() - point->GetPositionX()) * dx + (target->GetPositionY() - point->GetPositionY()) * dy;
-            return offset < -half || offset >= half;
+            return offset < -half || offset >= half || (hitTargets && hitTargets->count(target->GetGUID()));
         });
+    }
+
+    // A moving enemy can reach a later section. Only record hits after immunity and miss checks.
+    void RecordHit(SpellEffIndex /*index*/)
+    {
+        if (GuidUnorderedSet* hitTargets = GetSpell()->m_targets.GetSharedHitTargets())
+            hitTargets->insert(GetHitUnit()->GetGUID());
     }
 
     void Register() override
     {
         OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_dk_glacial_spike::Filter, EFFECT_0, TARGET_UNIT_DEST_AREA_ENEMY);
+        OnEffectHitTarget += SpellEffectFn(spell_dk_glacial_spike::RecordHit, EFFECT_0, SPELL_EFFECT_SCHOOL_DAMAGE);
     }
 };
 }
