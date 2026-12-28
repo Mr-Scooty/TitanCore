@@ -78,6 +78,16 @@ struct npc_kezan_hot_rod : VehicleAI
 {
     explicit npc_kezan_hot_rod(Creature* creature) : VehicleAI(creature) { }
 
+    void SpellHit(Unit* caster, SpellInfo const* spell) override
+    {
+        if (caster == me && spell->Id == 66299) // Radio
+            if (Player* driver = ObjectAccessor::GetPlayer(*me, _driver))
+            {
+                _radio = !_radio;
+                me->PlayDirectMusic(_radio ? 23406 : 0, driver);
+            }
+    }
+
     void PassengerBoarded(Unit* passenger, int8 seat, bool apply) override
     {
         if (Creature* rider = passenger->ToCreature())
@@ -98,6 +108,8 @@ struct npc_kezan_hot_rod : VehicleAI
             _driver = passenger->GetGUID();
         else
         {
+            if (_radio)
+                me->PlayDirectMusic(0, passenger->ToPlayer());
             _driver.Clear();
             me->DespawnOrUnsummon(Milliseconds(100));
         }
@@ -145,6 +157,7 @@ struct npc_kezan_hot_rod : VehicleAI
 
 private:
     ObjectGuid _driver;
+    bool _radio = false;
     uint32 _timer = 1000;
 };
 enum Footbomb
@@ -379,8 +392,11 @@ struct go_kezan_vault : GameObjectAI
 {
     explicit go_kezan_vault(GameObject* object) : GameObjectAI(object) { }
 
-    bool GossipHello(Player* player, bool) override
+    bool GossipHello(Player* player, bool isUse) override
     {
+        if (!isUse)
+            return false;
+
         if (player->GetQuestStatus(QUEST_GREAT_BANK_HEIST) == QUEST_STATUS_INCOMPLETE && !player->GetVehicle() && !player->IsInCombat())
             player->CastSpell(player, SPELL_SUMMON_VAULT, true);
 
@@ -522,8 +538,11 @@ struct go_kezan_gasbot_panel : GameObjectAI
 {
     explicit go_kezan_gasbot_panel(GameObject* object) : GameObjectAI(object) { }
 
-    bool GossipHello(Player* player, bool) override
+    bool GossipHello(Player* player, bool isUse) override
     {
+        if (!isUse)
+            return false;
+
         if (player->GetQuestStatus(QUEST_447) != QUEST_STATUS_INCOMPLETE || player->HasAura(SPELL_GASBOT_MASTER) ||
             !player->GetReqKillOrCastCurrentCount(QUEST_447, GO_GENERATOR) ||
             !player->GetReqKillOrCastCurrentCount(QUEST_447, GO_STOVE) ||
@@ -576,7 +595,8 @@ struct npc_kezan_gasbot : ScriptedAI
                 std::list<Creature*> fireworks;
                 me->GetCreatureListWithEntryInGrid(fireworks, NPC_FIREWORKS, 45.0f);
                 for (Creature* bunny : fireworks)
-                    bunny->CastSpell(bunny, SPELL_FIRE, true);
+                    if (Aura* fire = bunny->AddAura(SPELL_FIRE, bunny))
+                        fire->SetDuration(20000);
 
                 player->RemoveAurasDueToSpell(SPELL_GASBOT_MASTER);
                 player->KilledMonsterCredit(NPC_GASBOT);
@@ -607,8 +627,11 @@ struct go_kezan_yacht : GameObjectAI
 {
     explicit go_kezan_yacht(GameObject* object) : GameObjectAI(object) { }
 
-    bool GossipHello(Player* player, bool) override
+    bool GossipHello(Player* player, bool isUse) override
     {
+        if (!isUse)
+            return false;
+
         if (player->GetQuestStatus(QUEST_LIFE_SAVINGS) == QUEST_STATUS_COMPLETE && !player->GetVehicle())
             player->CastSpell(player, SPELL_ROPE_LADDER, true);
         return true;
