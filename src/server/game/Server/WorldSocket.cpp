@@ -130,6 +130,8 @@ void WorldSocket::CheckIpCallback(PreparedQueryResult result)
     // is still switching connections. Give it time to start reading.
     boost::system::error_code error;
     tcp::endpoint local = underlying_stream().local_endpoint(error);
+    TC_LOG_DEBUG("network", "World connection from %s port %u accepted on port %u",
+        GetRemoteIpAddress().to_string().c_str(), GetRemotePort(), local.port());
     if (!error && local.port() == sWorld->getIntConfig(CONFIG_PORT_INSTANCE))
     {
         static std::chrono::milliseconds const delay(std::min(sConfigMgr->GetIntDefault("Network.InstanceGreetingDelay", 100), 1000));
@@ -202,6 +204,7 @@ void WorldSocket::InitializeHandler(boost::system::error_code error, std::size_t
             }
 
             _greetingDeadline = {};
+            TC_LOG_DEBUG("network", "Received client greeting from %s port %u", GetRemoteIpAddress().to_string().c_str(), GetRemotePort());
             _compressionStream = new z_stream();
             _compressionStream->zalloc = (alloc_func)NULL;
             _compressionStream->zfree = (free_func)NULL;

@@ -263,7 +263,7 @@ uint8 const WherePacketHmac[] =
 bool WorldPackets::Auth::ConnectTo::InitializeEncryption()
 {
     std::unique_ptr<Trinity::Crypto::RSA> rsa = Trinity::make_unique<Trinity::Crypto::RSA>();
-    if (!rsa->LoadFromString(RSAPrivateKey, Trinity::Crypto::RSA::PrivateKey{}))
+    if (!rsa->LoadFromString(RSAPrivateKey, Trinity::Crypto::RSA::PrivateKey{}) || rsa->GetOutputSize() != 256)
         return false;
 
     ConnectToRSA = std::move(rsa);
@@ -310,10 +310,11 @@ WorldPacket const* WorldPackets::Auth::ConnectTo::Write()
     _worldPacket.resize(_worldPacket.size() + rsaSize);
     _worldPacket << uint8(Con);
 
-    ConnectToRSA->Encrypt(payload.contents(), payload.size(),
+    if (!ConnectToRSA->Encrypt(payload.contents(), payload.size(),
         _worldPacket.contents() + encryptedPayloadPos,
         Trinity::Crypto::RSA::PrivateKey{},
-        Trinity::Crypto::RSA::NoPadding{});
+        Trinity::Crypto::RSA::NoPadding{}))
+        return nullptr;
 
     return &_worldPacket;
 }

@@ -853,8 +853,8 @@ void WorldSession::HandleContinuePlayerLogin()
         return;
     }
 
-    // Consume the connection key before starting the asynchronous character
-    // load. Slow database queries must not cause another connection attempt.
+    // End the retry timer before starting the asynchronous character load.
+    _instanceConnectSerial = WorldPackets::Auth::ConnectToSerial::None;
     _instanceConnectKey.Raw = 0;
     LoginQueryHolder* holder = new LoginQueryHolder(GetAccountId(), m_playerLoading);
     if (!holder->Initialize())
@@ -882,6 +882,7 @@ void WorldSession::AbortLogin(WorldPackets::Character::LoginFailureReason reason
         return;
     }
 
+    _instanceConnectSerial = WorldPackets::Auth::ConnectToSerial::None;
     _instanceConnectKey.Raw = 0;
     m_playerLoading.Clear();
     SendPacket(WorldPackets::Character::CharacterLoginFailed(reason).Write());

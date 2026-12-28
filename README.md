@@ -23,8 +23,10 @@ After updating, run the read-only [spell checks](contrib/check_starter_spells.sq
 
 ## Checking a stalled character login
 
-The client keeps its realm connection open and makes a second TCP connection to worldserver when you enter the world. The default ports are 8085 and 8086. While the loading screen is stuck, run `ss --info -tn '( sport = :8086 )'` on the Linux server. If the counters stay at 48 bytes sent and no bytes received, worldserver is waiting for the client's greeting. It has yet to load the character.
+The client keeps its realm connection open and makes a second TCP connection to worldserver when you enter the world. Attempts 1, 3 and 5 use `InstanceServerPort` (default 8086). Attempts 2 and 4 open a new connection to the port advertised in `auth.realmlist` (default 8085). Both listeners require the same instance authentication. If you use a proxy, route both ports to the same worldserver.
 
-Run [the handshake check](contrib/check_world_handshake.py) with `python3 contrib/check_world_handshake.py` on the server if it listens on localhost. It intentionally leaves one connection silent for ten seconds and checks that other clients can still exchange greetings. Use `--world-port` and `--instance-port` for custom ports.
+Worldserver waits one second before retrying a failure reported by the client. If the client stays silent, worldserver retries after 15 seconds. The final error identifies how the last attempt ended. A missing `Network.InstanceGreetingDelay` setting uses the 100 ms default for the instance listener.
 
-The instance greeting waits 100 ms by default. To test a different delay, set `Network.InstanceGreetingDelay` in `worldserver.conf` and restart worldserver. For a trace of connection attempts and client loading screens, enable `Logger.network=2,Server` temporarily and check `Server.log`.
+To trace a failure, temporarily set `Logger.network=2,Server` in `worldserver.conf` and restart worldserver. Start from a fresh realm login. Enter the world, use **Log Out**, then try another character. In `Server.log`, check the first requested address and port, the accepted connection, the client greeting and the start of character loading. On Linux, `ss --info -tn '( sport = :8085 or sport = :8086 )'` shows both listeners' connections. A connection that stays at 48 bytes sent and zero received is still waiting for the client greeting.
+
+If worldserver listens on localhost, run [the handshake check](contrib/check_world_handshake.py) with `python3 contrib/check_world_handshake.py`. It tests simultaneous connections to both listeners and intentionally leaves one connection silent for ten seconds. Use `--world-port` and `--instance-port` for custom ports.

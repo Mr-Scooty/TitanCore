@@ -2132,7 +2132,11 @@ void World::SetInitialWorldSettings()
 
     TC_LOG_INFO("server.loading", "Initializing Opcodes...");
     opcodeTable.Initialize();
-    WorldPackets::Auth::ConnectTo::InitializeEncryption();
+    if (!WorldPackets::Auth::ConnectTo::InitializeEncryption())
+    {
+        TC_LOG_ERROR("server.loading", "Could not initialize the instance redirect signing key");
+        exit(1);
+    }
 
     TC_LOG_INFO("server.loading", "Starting Arena Season...");
     sGameEventMgr->StartArenaSeason();

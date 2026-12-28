@@ -162,7 +162,8 @@ WorldServerPort = 8085
 
 #
 #    InstanceServerPort
-#        Description: TCP port to for second world connection.
+#        Description: Primary TCP port for the second world connection. On retries,
+#                     worldserver alternates with the port advertised in realmlist.
 #        Default:     8086
 
 InstanceServerPort = 8086
