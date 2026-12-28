@@ -5140,7 +5140,7 @@ again:
         return soap->socket = SOAP_INVALID_SOCKET;
       }
       if (!(soap->ssl_flags & SOAP_SSL_SKIP_HOST_CHECK))
-      { X509_NAME *subj;
+      { const X509_NAME *subj;
         STACK_OF(CONF_VALUE) *val = NULL;
 #if (OPENSSL_VERSION_NUMBER >= 0x0090800fL)
         GENERAL_NAMES *names = NULL;
@@ -5233,28 +5233,25 @@ again:
         if (!ok && (subj = X509_get_subject_name(peer)) != 0)
         { int i = -1;
           do
-          { ASN1_STRING *name;
+          { const ASN1_STRING *name;
             i = X509_NAME_get_index_by_NID(subj, NID_commonName, i);
             if (i == -1)
               break;
             name = X509_NAME_ENTRY_get_data(X509_NAME_get_entry(subj, i));
             if (name)
-            { if (!soap_tag_cmp(host, (const char*)ASN1_STRING_data(name)))
-                ok = 1;
-              else
-              { unsigned char *tmp = NULL;
-                ASN1_STRING_to_UTF8(&tmp, name);
-                if (tmp)
-                { if (!soap_tag_cmp(host, (const char*)tmp))
+            { unsigned char *tmp = NULL;
+              /* A certificate name is length-delimited and may use a non-UTF-8 encoding. */
+              int len = ASN1_STRING_to_UTF8(&tmp, name);
+              if (len > 0 && !memchr(tmp, '\0', (size_t)len))
+              { if (!soap_tag_cmp(host, (const char*)tmp))
+                  ok = 1;
+                else if (tmp[0] == '*') /* wildcard domain */
+                { const char *t = strchr(host, '.');
+                  if (t && !soap_tag_cmp(t, (const char*)tmp+1))
                     ok = 1;
-                  else if (tmp[0] == '*') /* wildcard domain */
-                  { const char *t = strchr(host, '.');
-                    if (t && !soap_tag_cmp(t, (const char*)tmp+1))
-                      ok = 1;
-                  }
-                  OPENSSL_free(tmp);
                 }
               }
+              OPENSSL_free(tmp);
             }
           } while (!ok);
         }
