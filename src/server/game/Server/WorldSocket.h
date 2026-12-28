@@ -45,7 +45,6 @@ namespace WorldPackets
     {
         class AuthSession;
         class AuthContinuedSession;
-        class ConnectToFailed;
         class Ping;
     }
 }
@@ -108,6 +107,7 @@ protected:
     ReadDataHandlerResult ReadDataHandler();
 private:
     void CheckIpCallback(PreparedQueryResult result);
+    void SendGreeting();
     void InitializeHandler(boost::system::error_code error, std::size_t transferedBytes);
 
     /// writes network.opcode log
@@ -124,7 +124,6 @@ private:
     void HandleAuthContinuedSession(std::shared_ptr<WorldPackets::Auth::AuthContinuedSession> authSession);
     void HandleAuthContinuedSessionCallback(std::shared_ptr<WorldPackets::Auth::AuthContinuedSession> authSession, PreparedQueryResult result);
     void LoadSessionPermissionsCallback(PreparedQueryResult result);
-    void HandleConnectToFailed(WorldPackets::Auth::ConnectToFailed& connectToFailed);
     bool HandlePing(WorldPackets::Auth::Ping& ping);
     void HandleEnableEncryptionAck();
 
@@ -137,6 +136,8 @@ private:
     BigNumber _decryptSeed;
     BigNumber _sessionKey;
 
+    std::chrono::steady_clock::time_point _sendGreetingAt;
+    std::chrono::steady_clock::time_point _greetingDeadline;
     std::chrono::steady_clock::time_point _LastPingTime;
     uint32 _OverSpeedPings;
 

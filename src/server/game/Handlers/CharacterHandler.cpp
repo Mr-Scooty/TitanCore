@@ -61,6 +61,7 @@
 #include "SystemPackets.h"
 #include "Util.h"
 #include "World.h"
+#include "WorldSocket.h"
 
 class LoginQueryHolder : public SQLQueryHolder
 {
@@ -852,14 +853,22 @@ void WorldSession::HandleContinuePlayerLogin()
         return;
     }
 
+    // Consume the connection key before starting the asynchronous character
+    // load. Slow database queries must not cause another connection attempt.
+    _instanceConnectKey.Raw = 0;
     LoginQueryHolder* holder = new LoginQueryHolder(GetAccountId(), m_playerLoading);
     if (!holder->Initialize())
     {
         delete holder;                                      // delete all unprocessed queries
-        m_playerLoading.Clear();
+        TC_LOG_ERROR("network", "%s could not prepare character login queries", GetPlayerInfo().c_str());
+        // The instance socket is already attached. Leave only the realm socket for a retry.
+        m_Socket[CONNECTION_TYPE_INSTANCE]->CloseSocket();
+        m_Socket[CONNECTION_TYPE_INSTANCE].reset();
+        AbortLogin(WorldPackets::Character::LoginFailureReason::Failed);
         return;
     }
 
+    TC_LOG_DEBUG("network", "%s instance connection ready, loading character", GetPlayerInfo().c_str());
     SendPacket(WorldPackets::Auth::ResumeComms(CONNECTION_TYPE_INSTANCE).Write());
 
     _charLoginCallback = CharacterDatabase.DelayQueryHolder(holder);
@@ -873,13 +882,15 @@ void WorldSession::AbortLogin(WorldPackets::Character::LoginFailureReason reason
         return;
     }
 
+    _instanceConnectKey.Raw = 0;
     m_playerLoading.Clear();
     SendPacket(WorldPackets::Character::CharacterLoginFailed(reason).Write());
 }
 
-void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreenNotify& /*loadingScreenNotify*/)
+void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreenNotify& loadingScreenNotify)
 {
-    // TODO: Do something with this packet
+    TC_LOG_DEBUG("network", "%s client %s loading screen for map %d", GetPlayerInfo().c_str(),
+        loadingScreenNotify.Showing ? "showing" : "closed", loadingScreenNotify.MapID);
 }
 
 void WorldSession::HandlePlayerLogin(LoginQueryHolder* holder)

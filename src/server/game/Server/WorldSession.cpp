@@ -458,6 +458,15 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
     //logout procedure should happen only in World::UpdateSessions() method!!!
     if (updater.ProcessUnsafe())
     {
+        // An instance socket that never sends its greeting cannot be linked
+        // to this session. The client may never report CMSG_CONNECT_TO_FAILED.
+        if (_instanceConnectKey.Raw && std::chrono::steady_clock::now() >= _instanceConnectDeadline)
+        {
+            TC_LOG_WARN("network", "%s timed out waiting for instance connection (serial %u)",
+                GetPlayerInfo().c_str(), uint32(_instanceConnectSerial));
+            RetryInstanceConnection();
+        }
+
         time_t currTime = time(NULL);
         ///- If necessary, log the player out
         if (ShouldLogOut(currTime) && m_playerLoading.IsEmpty())
@@ -715,6 +724,8 @@ void WorldSession::SendConnectToInstance(WorldPackets::Auth::ConnectToSerial ser
     _instanceConnectKey.Fields.AccountId = GetAccountId();
     _instanceConnectKey.Fields.ConnectionType = CONNECTION_TYPE_INSTANCE;
     _instanceConnectKey.Fields.Key = urand(0, 0x7FFFFFFF);
+    _instanceConnectSerial = serial;
+    _instanceConnectDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
 
     WorldPackets::Auth::ConnectTo connectTo;
     connectTo.Key = _instanceConnectKey.Raw;
@@ -732,7 +743,40 @@ void WorldSession::SendConnectToInstance(WorldPackets::Auth::ConnectToSerial ser
     }
     connectTo.Con = CONNECTION_TYPE_INSTANCE;
 
+    TC_LOG_DEBUG("network", "%s requesting instance connection to %s port %u (serial %u)",
+        GetPlayerInfo().c_str(), instanceAddress.to_string().c_str(), connectTo.Payload.Port, uint32(serial));
     SendPacket(connectTo.Write());
+}
+
+void WorldSession::HandleConnectToFailed(WorldPackets::Auth::ConnectToFailed& failed)
+{
+    // A late failure must not cancel a newer attempt or an attached socket.
+    if (_instanceConnectKey.Raw && failed.Serial == _instanceConnectSerial && failed.Con == CONNECTION_TYPE_INSTANCE)
+        RetryInstanceConnection();
+}
+
+void WorldSession::RetryInstanceConnection()
+{
+    using WorldPackets::Auth::ConnectToSerial;
+    switch (_instanceConnectSerial)
+    {
+        case ConnectToSerial::WorldAttempt1:
+            SendConnectToInstance(ConnectToSerial::WorldAttempt2);
+            break;
+        case ConnectToSerial::WorldAttempt2:
+            SendConnectToInstance(ConnectToSerial::WorldAttempt3);
+            break;
+        case ConnectToSerial::WorldAttempt3:
+            SendConnectToInstance(ConnectToSerial::WorldAttempt4);
+            break;
+        case ConnectToSerial::WorldAttempt4:
+            SendConnectToInstance(ConnectToSerial::WorldAttempt5);
+            break;
+        default:
+            TC_LOG_ERROR("network", "%s failed to connect 5 times to the instance socket, aborting login", GetPlayerInfo().c_str());
+            AbortLogin(WorldPackets::Character::LoginFailureReason::NoWorld);
+            break;
+    }
 }
 
 void WorldSession::LoadAccountData(PreparedQueryResult result, uint32 mask)

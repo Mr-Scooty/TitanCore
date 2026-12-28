@@ -19,7 +19,7 @@
 #include "WorldSocket.h"
 #include "AuthenticationPackets.h"
 #include "BattlenetRpcErrorCodes.h"
-#include "CharacterPackets.h"
+#include "Config.h"
 #include "DatabaseEnv.h"
 #include "Errors.h"
 #include "HmacHash.h"
@@ -33,6 +33,7 @@
 #include "World.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
+#include <algorithm>
 #include <zlib.h>
 
 #pragma pack(push, 1)
@@ -125,8 +126,27 @@ void WorldSocket::CheckIpCallback(PreparedQueryResult result)
         }
     }
 
-    _packetBuffer.Resize(ClientConnectionInitialize.length() + 1);
+    // On a fast LAN the instance socket can be connected while the client
+    // is still switching connections. Give it time to start reading.
+    boost::system::error_code error;
+    tcp::endpoint local = underlying_stream().local_endpoint(error);
+    if (!error && local.port() == sWorld->getIntConfig(CONFIG_PORT_INSTANCE))
+    {
+        static std::chrono::milliseconds const delay(std::min(sConfigMgr->GetIntDefault("Network.InstanceGreetingDelay", 100), 1000));
+        if (delay.count() > 0)
+        {
+            _sendGreetingAt = std::chrono::steady_clock::now() + delay;
+            return;
+        }
+    }
 
+    SendGreeting();
+}
+
+void WorldSocket::SendGreeting()
+{
+    _packetBuffer.Resize(ClientConnectionInitialize.length() + 1);
+    _greetingDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     AsyncReadWithCallback(&WorldSocket::InitializeHandler);
 
     MessageBuffer initializer;
@@ -181,6 +201,7 @@ void WorldSocket::InitializeHandler(boost::system::error_code error, std::size_t
                 return;
             }
 
+            _greetingDeadline = {};
             _compressionStream = new z_stream();
             _compressionStream->zalloc = (alloc_func)NULL;
             _compressionStream->zfree = (free_func)NULL;
@@ -207,6 +228,24 @@ void WorldSocket::InitializeHandler(boost::system::error_code error, std::size_t
 
 bool WorldSocket::Update()
 {
+    using Clock = std::chrono::steady_clock;
+    if (_sendGreetingAt != Clock::time_point{} && Clock::now() >= _sendGreetingAt)
+    {
+        _sendGreetingAt = {};
+        SendGreeting();
+    }
+
+    // A TCP acknowledgement alone does not complete the greeting. A silent
+    // peer has no session yet, so the normal session idle timeout cannot help.
+    if (_greetingDeadline != Clock::time_point{} && Clock::now() >= _greetingDeadline)
+    {
+        TC_LOG_WARN("network", "Timed out waiting for client greeting from %s port %u (" SZFMTD " bytes received)",
+            GetRemoteIpAddress().to_string().c_str(), GetRemotePort(), _packetBuffer.GetActiveSize());
+        boost::system::error_code error;
+        underlying_stream().cancel(error);
+        return false;
+    }
+
     EncryptablePacket* queued;
     MessageBuffer buffer(_sendBufferSize);
     while (_bufferQueue.Dequeue(queued))
@@ -432,20 +471,6 @@ WorldSocket::ReadDataHandlerResult WorldSocket::ReadDataHandler()
             LogOpcodeText(opcode, sessionGuard);
             SetNoDelay(false);
             break;
-        case CMSG_CONNECT_TO_FAILED:
-        {
-            sessionGuard.lock();
-
-            LogOpcodeText(opcode, sessionGuard);
-            WorldPackets::Auth::ConnectToFailed connectToFailed(std::move(packet));
-            if (!connectToFailed.ReadNoThrow())
-            {
-                TC_LOG_ERROR("network", "WorldSocket::ReadDataHandler(): client %s sent malformed CMSG_CONNECT_TO_FAILED", GetRemoteIpAddress().to_string().c_str());
-                return ReadDataHandlerResult::Error;
-            }
-            HandleConnectToFailed(connectToFailed);
-            break;
-        }
         case CMSG_ENABLE_ENCRYPTION_ACK:
             LogOpcodeText(opcode, sessionGuard);
             HandleEnableEncryptionAck();
@@ -894,44 +919,6 @@ void WorldSocket::HandleAuthContinuedSessionCallback(std::shared_ptr<WorldPacket
 
     SendPacketAndLogOpcode(*WorldPackets::Auth::EnableEncryption().Write());
     AsyncRead();
-}
-
-void WorldSocket::HandleConnectToFailed(WorldPackets::Auth::ConnectToFailed& connectToFailed)
-{
-    if (_worldSession)
-    {
-        if (_worldSession->PlayerLoading())
-        {
-            switch (connectToFailed.Serial)
-            {
-                case WorldPackets::Auth::ConnectToSerial::WorldAttempt1:
-                    _worldSession->SendConnectToInstance(WorldPackets::Auth::ConnectToSerial::WorldAttempt2);
-                    break;
-                case WorldPackets::Auth::ConnectToSerial::WorldAttempt2:
-                    _worldSession->SendConnectToInstance(WorldPackets::Auth::ConnectToSerial::WorldAttempt3);
-                    break;
-                case WorldPackets::Auth::ConnectToSerial::WorldAttempt3:
-                    _worldSession->SendConnectToInstance(WorldPackets::Auth::ConnectToSerial::WorldAttempt4);
-                    break;
-                case WorldPackets::Auth::ConnectToSerial::WorldAttempt4:
-                    _worldSession->SendConnectToInstance(WorldPackets::Auth::ConnectToSerial::WorldAttempt5);
-                    break;
-                case WorldPackets::Auth::ConnectToSerial::WorldAttempt5:
-                {
-                    TC_LOG_ERROR("network", "%s failed to connect 5 times to world socket, aborting login", _worldSession->GetPlayerInfo().c_str());
-                    _worldSession->AbortLogin(WorldPackets::Character::LoginFailureReason::NoWorld);
-                    break;
-                }
-                default:
-                    return;
-            }
-        }
-        //else
-        //{
-        //    transfer_aborted when/if we get map node redirection
-        //    SendPacketAndLogOpcode(*WorldPackets::Auth::ResumeComms().Write());
-        //}
-    }
 }
 
 void WorldSocket::HandleEnableEncryptionAck()

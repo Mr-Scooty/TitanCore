@@ -31,6 +31,7 @@
 #include "QueryCallbackProcessor.h"
 #include "SharedDefines.h"
 #include <array>
+#include <chrono>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -106,6 +107,7 @@ namespace WorldPackets
 
     namespace Auth
     {
+        class ConnectToFailed;
         enum class ConnectToSerial : uint32;
     }
 
@@ -1112,6 +1114,7 @@ class TC_GAME_API WorldSession
         void HandlePlayerLoginOpcode(WorldPackets::Character::PlayerLogin& playerLogin);
 
         void SendConnectToInstance(WorldPackets::Auth::ConnectToSerial serial);
+        void HandleConnectToFailed(WorldPackets::Auth::ConnectToFailed& failed);
         void HandleContinuePlayerLogin();
         void AbortLogin(WorldPackets::Character::LoginFailureReason reason);
         void HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreenNotify& loadingScreenNotify);
@@ -1740,6 +1743,7 @@ class TC_GAME_API WorldSession
         uint64 GetConnectToInstanceKey() const { return _instanceConnectKey.Raw; }
     private:
         void ProcessQueryCallbacks();
+        void RetryInstanceConnection();
 
         QueryResultHolderFuture _realmAccountLoginCallback;
         QueryResultHolderFuture _accountLoginCallback;
@@ -1848,6 +1852,8 @@ class TC_GAME_API WorldSession
         std::unique_ptr<CollectionMgr> _collectionMgr;
 
         ConnectToKey _instanceConnectKey;
+        WorldPackets::Auth::ConnectToSerial _instanceConnectSerial{};
+        std::chrono::steady_clock::time_point _instanceConnectDeadline;
 
         WorldSession(WorldSession const& right) = delete;
         WorldSession& operator=(WorldSession const& right) = delete;

@@ -261,16 +261,15 @@ namespace WorldPackets
             WorldPacket const* Write() override { return &_worldPacket; }
         };
 
-        class ConnectToFailed final : public EarlyProcessClientPacket
+        class ConnectToFailed final : public ClientPacket
         {
         public:
-            ConnectToFailed(WorldPacket&& packet) : EarlyProcessClientPacket(CMSG_CONNECT_TO_FAILED, std::move(packet)) { }
+            ConnectToFailed(WorldPacket&& packet) : ClientPacket(CMSG_CONNECT_TO_FAILED, std::move(packet)) { }
+
+            void Read() override;
 
             ConnectToSerial Serial = ConnectToSerial::None;
             uint8 Con = 0;
-
-        private:
-            void Read() override;
         };
 
         class EnableEncryption final : public ServerPacket

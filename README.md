@@ -20,3 +20,11 @@ Back up your databases before starting the rebuilt worldserver with updates enab
 | Death Knight | [Blood, Frost and Unholy, levels 55–60](doc/Death-Knight-55-60.md) | [The Scarlet Enclave, Light's Hope, Acherus and both capitals](doc/Death-Knight-Starter.md) |
 
 After updating, run the read-only [spell checks](contrib/check_starter_spells.sql), [island checks](contrib/check_wandering_isle.sql) and [Death Knight campaign checks](contrib/check_death_knight_start.sql) against the world database. Each query should return zero rows.
+
+## Checking a stalled character login
+
+The client keeps its realm connection open and makes a second TCP connection to worldserver when you enter the world. The default ports are 8085 and 8086. While the loading screen is stuck, run `ss --info -tn '( sport = :8086 )'` on the Linux server. If the counters stay at 48 bytes sent and no bytes received, worldserver is waiting for the client's greeting. It has yet to load the character.
+
+Run [the handshake check](contrib/check_world_handshake.py) with `python3 contrib/check_world_handshake.py` on the server if it listens on localhost. It intentionally leaves one connection silent for ten seconds and checks that other clients can still exchange greetings. Use `--world-port` and `--instance-port` for custom ports.
+
+The instance greeting waits 100 ms by default. To test a different delay, set `Network.InstanceGreetingDelay` in `worldserver.conf` and restart worldserver. For a trace of connection attempts and client loading screens, enable `Logger.network=2,Server` temporarily and check `Server.log`.

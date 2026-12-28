@@ -2795,6 +2795,15 @@ ArenaLog.ExtendedInfo = 0
 Network.Threads = 1
 
 #
+#    Network.InstanceGreetingDelay
+#        Description: Wait this many milliseconds before sending the greeting on the
+#                     second world connection. A short delay gives clients on fast
+#                     networks time to start reading. Set to 0 for immediate delivery.
+#        Default:     100 (maximum 1000)
+
+Network.InstanceGreetingDelay = 100
+
+#
 #    Network.OutKBuff
 #        Description: Amount of memory (in bytes) used for the output kernel buffer (see SO_SNDBUF
 #                     socket option, TCP manual).
