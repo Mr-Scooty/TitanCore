@@ -18,6 +18,8 @@
 #include "GameObject.h"
 #include "GameObjectAI.h"
 #include "MotionMaster.h"
+#include "MoveSpline.h"
+#include "MoveSplineInit.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "ScriptedCreature.h"
@@ -65,7 +67,10 @@ class spell_kezan_hot_rod : public SpellScript
 
     void Register() override
     {
-        OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_kezan_hot_rod::SetDestination, EFFECT_0, TARGET_DEST_CASTER_RADIUS);
+        if (m_scriptSpellId == 70321)
+            OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_kezan_hot_rod::SetDestination, EFFECT_0, TARGET_DEST_NEARBY_ENTRY);
+        else
+            OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_kezan_hot_rod::SetDestination, EFFECT_0, TARGET_DEST_CASTER_RADIUS);
     }
 };
 
@@ -492,6 +497,229 @@ class spell_kezan_kablooey_bombs : public SpellScript
         OnEffectHitTarget += SpellEffectFn(spell_kezan_kablooey_bombs::Blast, EFFECT_0, SPELL_EFFECT_ACTIVATE_OBJECT);
     }
 };
+enum Evacuation
+{
+    QUEST_447                 = 14125,
+    QUEST_LIFE_SAVINGS        = 14126,
+    GO_GENERATOR              = 201735,
+    GO_STOVE                  = 201733,
+    GO_BED                    = 201734,
+    NPC_GASBOT                = 37598,
+    NPC_SASSY_DRIVER          = 37680,
+    NPC_FIREWORKS             = 37682,
+    SPELL_GASBOT_MASTER       = 70253,
+    SPELL_GAS_STREAM          = 70256,
+    SPELL_EXPLOSION           = 70259,
+    SPELL_FIRE                = 70262,
+    SPELL_ROPE_LADDER         = 70390,
+    SPELL_LIFE_SAVINGS        = 91847,
+    SPELL_LOST_ISLES          = 74100,
+    MOVIE_KEZAN               = 22,
+    ZONE_KEZAN                = 4737
+};
+
+struct go_kezan_gasbot_panel : GameObjectAI
+{
+    explicit go_kezan_gasbot_panel(GameObject* object) : GameObjectAI(object) { }
+
+    bool GossipHello(Player* player, bool) override
+    {
+        if (player->GetQuestStatus(QUEST_447) != QUEST_STATUS_INCOMPLETE || player->HasAura(SPELL_GASBOT_MASTER) ||
+            !player->GetReqKillOrCastCurrentCount(QUEST_447, GO_GENERATOR) ||
+            !player->GetReqKillOrCastCurrentCount(QUEST_447, GO_STOVE) ||
+            !player->GetReqKillOrCastCurrentCount(QUEST_447, GO_BED))
+            return true;
+
+        if (player->SummonCreature(NPC_GASBOT, go->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 25000, 0, true))
+            player->CastSpell(player, SPELL_GASBOT_MASTER, true);
+
+        return true;
+    }
+};
+
+struct npc_kezan_gasbot : ScriptedAI
+{
+    explicit npc_kezan_gasbot(Creature* creature) : ScriptedAI(creature) { }
+
+    void IsSummonedBy(Unit* owner) override
+    {
+        _owner = owner->GetGUID();
+        me->SetReactState(REACT_PASSIVE);
+        me->SetWalk(false);
+        me->CastSpell(me, SPELL_GAS_STREAM, true);
+        Move();
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type == POINT_MOTION_TYPE && id == _point + 1)
+            _arrived = true;
+    }
+
+    void UpdateAI(uint32) override
+    {
+        if (!_arrived)
+            return;
+
+        _arrived = false;
+        ++_point;
+        if (_point < 4)
+        {
+            Move();
+            return;
+        }
+
+        if (Player* player = ObjectAccessor::GetPlayer(*me, _owner))
+            if (player->HasAura(SPELL_GASBOT_MASTER) && player->GetQuestStatus(QUEST_447) == QUEST_STATUS_INCOMPLETE)
+            {
+                me->CastSpell(me, SPELL_EXPLOSION, true);
+                std::list<Creature*> fireworks;
+                me->GetCreatureListWithEntryInGrid(fireworks, NPC_FIREWORKS, 45.0f);
+                for (Creature* bunny : fireworks)
+                    bunny->CastSpell(bunny, SPELL_FIRE, true);
+
+                player->RemoveAurasDueToSpell(SPELL_GASBOT_MASTER);
+                player->KilledMonsterCredit(NPC_GASBOT);
+            }
+
+        me->DespawnOrUnsummon(Milliseconds(1000));
+    }
+
+private:
+    void Move()
+    {
+        static Position const path[] =
+        {
+            { -8431.0f, 1343.0f, 102.0f },
+            { -8416.0f, 1350.0f, 102.0f },
+            { -8398.0f, 1349.0f, 102.0f },
+            { -8396.0f, 1369.0f, 102.0f }
+        };
+        me->GetMotionMaster()->MovePoint(_point + 1, path[_point]);
+    }
+
+    ObjectGuid _owner;
+    uint32 _point = 0;
+    bool _arrived = false;
+};
+
+struct go_kezan_yacht : GameObjectAI
+{
+    explicit go_kezan_yacht(GameObject* object) : GameObjectAI(object) { }
+
+    bool GossipHello(Player* player, bool) override
+    {
+        if (player->GetQuestStatus(QUEST_LIFE_SAVINGS) == QUEST_STATUS_COMPLETE && !player->GetVehicle())
+            player->CastSpell(player, SPELL_ROPE_LADDER, true);
+        return true;
+    }
+};
+
+class player_kezan_evacuation : public PlayerScript
+{
+public:
+    player_kezan_evacuation() : PlayerScript("player_kezan_evacuation") { }
+
+    void OnMovieComplete(Player* player, uint32 movie) override
+    {
+        if (movie == MOVIE_KEZAN)
+            LeaveKezan(player);
+    }
+
+    void OnLogin(Player* player, bool) override
+    {
+        // A disconnect during the movie must not strand a rewarded player.
+        LeaveKezan(player);
+    }
+
+private:
+    static void LeaveKezan(Player* player)
+    {
+        if (player->GetZoneId() != ZONE_KEZAN || player->GetQuestStatus(QUEST_LIFE_SAVINGS) != QUEST_STATUS_REWARDED)
+            return;
+
+        player->RemoveAurasDueToSpell(SPELL_LIFE_SAVINGS);
+        player->CastSpell(player, SPELL_LOST_ISLES, true);
+    }
+};
+
+struct npc_kezan_sassys_hot_rod : VehicleAI
+{
+    explicit npc_kezan_sassys_hot_rod(Creature* creature) : VehicleAI(creature) { }
+
+    void PassengerBoarded(Unit* passenger, int8 seat, bool apply) override
+    {
+        if (!apply && seat == 1)
+            me->DespawnOrUnsummon(Milliseconds(100));
+        else if (!apply && passenger->GetEntry() == NPC_SASSY_DRIVER)
+            passenger->ToCreature()->DespawnOrUnsummon();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        _timer = 200;
+        Unit* passenger = me->GetVehicleKit()->GetPassenger(1);
+        if (!passenger || !passenger->IsPlayer() || passenger->ToPlayer()->GetQuestStatus(QUEST_LIFE_SAVINGS) != QUEST_STATUS_COMPLETE)
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (!me->movespline->Finalized())
+            return;
+
+        switch (_stage++)
+        {
+            case 0:
+            {
+                if (Creature* sassy = me->SummonCreature(NPC_SASSY_DRIVER, me->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 60000))
+                {
+                    sassy->SetReactState(REACT_PASSIVE);
+                    sassy->EnterVehicle(me, 0);
+                }
+                _timer = 1000;
+                break;
+            }
+            case 1:
+            {
+                // Descend from KTC, turn at the river and take the ramp by Swindle Street.
+                Movement::PointsArray path =
+                {
+                    { -8425, 1322, 103 }, { -8380, 1325, 103 }, { -8360, 1330, 96 },
+                    { -8340, 1330, 86 }, { -8310, 1330, 81 }, { -8300, 1330, 73 },
+                    { -8280, 1320, 46 }, { -8250, 1310, 41 }, { -8220, 1310, 32 },
+                    { -8190, 1310, 28 }, { -8160, 1320, 27 }, { -8140, 1340, 20 },
+                    { -8100, 1370, 14 }, { -8100, 1420, 11 }, { -8120, 1470, 11 },
+                    { -8100, 1520, 10 }, { -8100, 1600, 9 }, { -8090, 1650, 11 },
+                    { -8090, 1700, 16 }, { -8070, 1720, 17 }
+                };
+                Movement::MoveSplineInit drive(me);
+                drive.MovebyPath(path);
+                drive.SetUncompressed();
+                drive.SetSmooth();
+                drive.SetVelocity(25.0f);
+                drive.Launch();
+                break;
+            }
+            case 2:
+                me->GetMotionMaster()->MoveJump({ -7859.0f, 1838.5f, 7.8f, 1.1f }, 48.0f, 46.0f);
+                break;
+            default:
+                passenger->ExitVehicle();
+                break;
+        }
+    }
+
+private:
+    uint32 _timer = 1500;
+    uint8 _stage = 0;
+};
 }
 
 void AddSC_kezan()
@@ -503,4 +731,9 @@ void AddSC_kezan()
     RegisterGameObjectAI(go_kezan_vault);
     RegisterCreatureAI(npc_kezan_vault);
     RegisterSpellScript(spell_kezan_kablooey_bombs);
+    RegisterGameObjectAI(go_kezan_gasbot_panel);
+    RegisterCreatureAI(npc_kezan_gasbot);
+    RegisterGameObjectAI(go_kezan_yacht);
+    RegisterCreatureAI(npc_kezan_sassys_hot_rod);
+    new player_kezan_evacuation();
 }
