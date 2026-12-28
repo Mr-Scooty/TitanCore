@@ -248,6 +248,7 @@ public:
             wave = 0;
             waveTimer = 3000;
             valrothGUID.Clear();
+            valrothDefeated = false;
         }
 
         void Reset() override
@@ -301,12 +302,19 @@ public:
 
         void JustSummoned(Creature* summoned) override
         {
+            if (summoned->GetEntry() == NPC_HIGH_INQUISITOR_VALROTH)
+                valrothGUID = summoned->GetGUID();
+
             summoned->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
             if (Player* player = GetPlayerForEscort())
                 summoned->AI()->AttackStart(player);
+        }
 
-            if (summoned->GetEntry() == NPC_HIGH_INQUISITOR_VALROTH)
-                valrothGUID = summoned->GetGUID();
+        void SummonedCreatureDies(Creature* summoned, Unit* killer) override
+        {
+            // Valroth's JustDied only creates the lootable remains for a player or their controlled unit.
+            if (summoned->GetGUID() == valrothGUID && killer && killer->GetAffectingPlayer())
+                valrothDefeated = true;
         }
 
         void SummonAcolyte(uint32 uiAmount)
@@ -315,11 +323,16 @@ public:
                 me->SummonCreature(NPC_CRIMSON_ACOLYTE, 1642.329f, -6045.818f, 127.583f, 0.0f, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 5000);
         }
 
+        void SummonValroth()
+        {
+            me->SummonCreature(NPC_HIGH_INQUISITOR_VALROTH, 1642.329f, -6045.818f, 127.583f, 0.0f, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 1000);
+        }
+
         void UpdateAI(uint32 uiDiff) override
         {
             npc_escortAI::UpdateAI(uiDiff);
 
-            if (HasEscortState(STATE_ESCORT_PAUSED))
+            if (me->IsAlive() && HasEscortState(STATE_ESCORT_PAUSED))
             {
                 Player* player = GetPlayerForEscort();
                 if (!player || player->GetQuestStatus(QUEST_BREAKOUT) == QUEST_STATUS_NONE || !player->IsAlive())
@@ -349,25 +362,22 @@ public:
                             break;
                         case 3:
                             Talk(SAY_BREAKOUT6);
-                            me->SummonCreature(NPC_HIGH_INQUISITOR_VALROTH, 1642.329f, -6045.818f, 127.583f, 0.0f, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 1000);
+                            SummonValroth();
                             waveTimer = 1000;
                             break;
                         case 4:
-                        {
-                            Creature* temp = ObjectAccessor::GetCreature(*me, valrothGUID);
-
-                            if (!temp || !temp->IsAlive())
+                            if (!valrothDefeated)
                             {
-                                Talk(SAY_BREAKOUT8);
-                                waveTimer = 5000;
-                            }
-                            else
-                            {
+                                // Keep the barrier up and retry only the boss after a failed summon or evade.
+                                if (!ObjectAccessor::GetCreature(*me, valrothGUID))
+                                    SummonValroth();
                                 waveTimer = 2500;
                                 return;
                             }
+
+                            Talk(SAY_BREAKOUT8);
+                            waveTimer = 5000;
                             break;
-                        }
                         case 5:
                             Talk(SAY_BREAKOUT9);
                             me->RemoveAurasDueToSpell(SPELL_ANTI_MAGIC_ZONE);
@@ -392,6 +402,7 @@ public:
         uint8 wave;
         uint32 waveTimer;
         ObjectGuid valrothGUID;
+        bool valrothDefeated;
 
     };
 
