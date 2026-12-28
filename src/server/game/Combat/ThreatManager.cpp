@@ -23,7 +23,7 @@
 #include "Player.h"
 #include "ObjectAccessor.h"
 #include "UnitEvents.h"
-#include "SpellAuras.h"
+#include "SpellAuraEffects.h"
 #include "SpellMgr.h"
 #include "TemporarySummon.h"
 
@@ -31,8 +31,7 @@
 //================= ThreatCalcHelper ===========================
 //==============================================================
 
-// The hatingUnit is not used yet
-float ThreatCalcHelper::calcThreat(Unit* hatedUnit, Unit* /*hatingUnit*/, float threat, SpellSchoolMask schoolMask, SpellInfo const* threatSpell /*= nullptr*/)
+float ThreatCalcHelper::calcThreat(Unit* hatedUnit, Unit* hatingUnit, float threat, SpellSchoolMask schoolMask, SpellInfo const* threatSpell /*= nullptr*/)
 {
     if (threatSpell)
     {
@@ -49,7 +48,16 @@ float ThreatCalcHelper::calcThreat(Unit* hatedUnit, Unit* /*hatingUnit*/, float 
             modOwner->ApplySpellMod(threatSpell->Id, SPELLMOD_THREAT, threat);
     }
 
-    return hatedUnit->ApplyTotalThreatModifier(threat, schoolMask);
+    threat = hatedUnit->ApplyTotalThreatModifier(threat, schoolMask);
+
+    // Dark Command and Blood's Death Grip share one bonus per caster and enemy.
+    if (threat > 0.0f && hatingUnit->HasAuraType(SPELL_AURA_MOD_TAUNT))
+        AddPct(threat, hatingUnit->GetMaxPositiveAuraModifier(SPELL_AURA_MOD_TAUNT, [hatedUnit](AuraEffect const* taunt)
+        {
+            return taunt->GetCasterGUID() == hatedUnit->GetGUID() && taunt->GetSpellInfo()->SpellFamilyName == SPELLFAMILY_DEATHKNIGHT;
+        }));
+
+    return threat;
 }
 
 bool ThreatCalcHelper::isValidProcess(Unit* hatedUnit, Unit* hatingUnit, SpellInfo const* threatSpell /*= nullptr*/)

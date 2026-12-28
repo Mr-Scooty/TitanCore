@@ -34,19 +34,18 @@ HostileRefManager::~HostileRefManager()
 
 void HostileRefManager::threatAssist(Unit* victim, float baseThreat, SpellInfo const* threatSpell)
 {
-    if (getSize() == 0)
+    uint32 const count = getSize();
+    if (!count)
         return;
 
-    float threat = ThreatCalcHelper::calcThreat(victim, iOwner, baseThreat, (threatSpell ? threatSpell->GetSchoolMask() : SPELL_SCHOOL_MASK_NORMAL), threatSpell);
-    threat /= getSize();
-
-    HostileReference* ref = getFirst();
-    while (ref)
+    // Each enemy can have a different taunt. Apply flat spell modifiers before splitting threat.
+    SpellSchoolMask const schoolMask = threatSpell ? threatSpell->GetSchoolMask() : SPELL_SCHOOL_MASK_NORMAL;
+    for (HostileReference* ref = getFirst(); ref; ref = ref->next())
     {
-        if (ThreatCalcHelper::isValidProcess(victim, ref->GetSource()->GetOwner(), threatSpell))
-            ref->GetSource()->doAddThreat(victim, threat);
-
-        ref = ref->next();
+        ThreatManager* manager = ref->GetSource();
+        Unit* enemy = manager->GetOwner();
+        if (ThreatCalcHelper::isValidProcess(victim, enemy, threatSpell))
+            manager->doAddThreat(victim, ThreatCalcHelper::calcThreat(victim, enemy, baseThreat, schoolMask, threatSpell) / count);
     }
 }
 

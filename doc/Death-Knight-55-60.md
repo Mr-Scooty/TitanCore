@@ -11,13 +11,27 @@ Run `mysql world < contrib/check_starter_spells.sql` with your connection option
 | Level | Check in game | Implementation |
 | --- | --- | --- |
 | 55 | Parry (82246), six ready runes and zero Runic Power. Spend six runes quickly. Watch three recharge at a time. | Retained the passive. Fixed initialization, queued recharge, haste changes, rune refunds, displayed counts and resource loading on login. |
-| 55 | Death Grip (49576) pulls a mobile enemy to you. Blood also taunts it. | Implemented the jump from the victim to the knight. Check roots and immunity separately. |
+| 55 | Death Grip (49576) pulls a mobile enemy to you. Blood also taunts it. | The Blood taunt (51399) increases threat against that enemy by 400% for three seconds. Check pull and taunt immunity separately. |
 | 55 | Take a large hit, then use Death Strike (49998) within five seconds. Compare with a strike after the window expires. | Restored recent damage tracking, the minimum heal, Runic Power costs and the free Dark Succor strike. |
 | 55+ | Use Runeforging (53428) and Rune of Razorice (53343) at the forge after the weapon quest. | The opening quests unlock the skill. Fixed the Frost damage modifier per stack and per caster. |
 | 57 | Anti-Magic Shell (48707) absorbs magic, leaves physical damage alone and generates Runic Power. Icebound Fortitude (48792) reduces damage and grants stun immunity. | Corrected absorption and resource handling. Icebound Fortitude uses the existing spell effects. |
-| 58 | Dark Command (56222) taunts. A qualifying kill as Frost or Unholy enables Dark Succor (178819). | Retained taunt and kill triggers. Check a free, stronger Death Strike at zero Runic Power. |
+| 58 | Dark Command (56222) taunts. A qualifying kill as Frost or Unholy enables Dark Succor (178819). | Dark Command increases threat against that enemy by 400% for three seconds in all three specs. Check a free, stronger Death Strike at zero Runic Power after Dark Succor. |
 | 60 | Wraith Walk (212552) clears roots and increases speed. Try attacking while it is active. | Uses the client movement, root removal and cancellation effects. |
 | Quest | Death Gate (50977) becomes available through The Light of Dawn. Use it twice, from a different map after the campaign. | Fixed the destination, return position and interference from the phased Acherus battle. |
+
+### Taunt threat regression check
+
+Have a second player lead threat on two enemies. Use `.debug threat` on each enemy from an observer account. Record the Death Knight's threat immediately after the taunt catches up to the leader. Measure subsequent increases separately from that initial change.
+
+| Cast | Threat added for 100 base threat before, during and after the aura |
+| --- | --- |
+| Blood Death Grip or Dark Command | 1,000 → 5,000 → 1,000 with Veteran of the Third War |
+| Frost or Unholy Dark Command | 100 → 500 → 100 |
+| Frost or Unholy Death Grip | 100 → 100 → 100 |
+
+The second player and the other enemy should stay at baseline. Overlap both Blood taunts and verify the multiplier stays at five until the last aura ends. An enemy immune to taunts should receive no bonus.
+
+For healing, check a heal that generates threat against both enemies. Only the taunted enemy's share should increase. Death Strike's heal (45470) has the no-threat flag and should still generate zero threat.
 
 ## Blood
 
