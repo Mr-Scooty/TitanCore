@@ -527,8 +527,8 @@ class spell_dk_death_grip_initial : public SpellScriptLoader
         }
 };
 
-// 49575 - The victim casts the jump. Effect 213 uses the horizontal
-// speed from the effect, unlike the legacy jump handler.
+// 49575 - The victim casts the jump at the unit pulling it. Effect 213
+// uses the horizontal speed from the effect, unlike the legacy jump handler.
 class spell_dk_death_grip_jump : public SpellScript
 {
     PrepareSpellScript(spell_dk_death_grip_jump);
@@ -538,7 +538,8 @@ class spell_dk_death_grip_jump : public SpellScript
         Unit* victim = GetCaster();
         WorldLocation const* dest = GetExplTargetDest();
         if (!dest || victim->IsInFlight() || victim->GetVehicle() || victim->HasUnitState(UNIT_STATE_ROOT) ||
-            victim->HasAura(SPELL_DK_PILLAR_OF_FROST))
+            victim->HasAura(SPELL_DK_PILLAR_OF_FROST) ||
+            victim->IsImmunedToSpellEffect(GetSpellInfo(), index, GetExplTargetUnit()))
             return;
         if (Creature* creature = victim->ToCreature())
             if (creature->isWorldBoss() || creature->IsDungeonBoss())

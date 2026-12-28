@@ -19,6 +19,12 @@ Run `mysql world < contrib/check_starter_spells.sql` with your connection option
 | 60 | Wraith Walk (212552) clears roots and increases speed. Try attacking while it is active. | Uses the client movement, root removal and cancellation effects. |
 | Quest | Death Gate (50977) becomes available through The Light of Dawn. Use it twice, from a different map after the campaign. | Fixed the destination, return position and interference from the phased Acherus battle. |
 
+### Death Grip immunity regression check
+
+In each specialization, place a mobile, passive non-boss enemy 15 yards away. Grant it `IMMUNITY_EFFECT` for `SPELL_EFFECT_213` (Death Grip jump 49575, effect 0). Cast Death Grip (49576). The enemy should stay in place. Blood should still apply its three-second taunt and threat bonus. Remove the immunity and cast again on the same enemy. It should land about three yards from the Death Knight.
+
+Repeat as Blood with only taunt immunity. The pull should work without the taunt or threat bonus. With both immunities, the enemy should stay in place and gain no taunt aura.
+
 ### Taunt threat regression check
 
 Have a second player lead threat on two enemies. Use `.debug threat` on each enemy from an observer account. Record the Death Knight's threat immediately after the taunt catches up to the leader. Measure subsequent increases separately from that initial change.
