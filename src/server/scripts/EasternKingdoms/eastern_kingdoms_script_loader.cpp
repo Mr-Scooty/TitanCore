@@ -187,6 +187,7 @@ void AddSC_blasted_lands();
 void AddSC_burning_steppes();
 void AddSC_dun_morogh();
 void AddSC_dun_morogh_area_coldridge_valley();
+void AddSC_dun_morogh_area_new_tinkertown();
 void AddSC_duskwood();
 //void AddSC_eastern_plaguelands();
 void AddSC_ghostlands();
@@ -379,6 +380,7 @@ void AddEasternKingdomsScripts()
     AddSC_burning_steppes();
     AddSC_dun_morogh();
     AddSC_dun_morogh_area_coldridge_valley();
+    AddSC_dun_morogh_area_new_tinkertown();
     AddSC_duskwood();
     //AddSC_eastern_plaguelands();
     AddSC_ghostlands();
