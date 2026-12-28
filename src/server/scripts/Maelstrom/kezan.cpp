@@ -131,10 +131,149 @@ private:
     ObjectGuid _driver;
     uint32 _timer = 1000;
 };
+enum Footbomb
+{
+    QUEST_NECESSARY_ROUGHNESS = 24502,
+    QUEST_FOURTH_AND_GOAL     = 24503,
+    QUEST_FOURTH_AND_GOAL_ALT = 28414,
+
+    NPC_BUCCANEER             = 37179,
+    NPC_SHARK                 = 37114,
+    NPC_GOAL                  = 37203,
+    NPC_DEATHWING             = 48572,
+
+    SPELL_THROW_IMPACT        = 69993,
+    SPELL_KICK_IMPACT         = 70052,
+    SPELL_EARTHQUAKE          = 90615,
+    SOUND_DEATHWING           = 23230
+};
+
+struct npc_kezan_buccaneer : VehicleAI
+{
+    explicit npc_kezan_buccaneer(Creature* creature) : VehicleAI(creature), _sharks(me) { }
+
+    void IsSummonedBy(Unit* summoner) override
+    {
+        me->SetControlled(true, UNIT_STATE_ROOT);
+        me->SetFacingTo(float(M_PI));
+        // Only the first summon spell has a built-in control vehicle effect.
+        if (me->GetEntry() != NPC_BUCCANEER)
+            summoner->EnterVehicle(me);
+    }
+
+    void PassengerBoarded(Unit*, int8 seat, bool apply) override
+    {
+        if (!apply && seat == 0)
+        {
+            _sharks.DespawnAll();
+            me->DespawnOrUnsummon(Milliseconds(100));
+        }
+    }
+
+    Player* GetDriver() const
+    {
+        if (Unit* driver = me->GetVehicleKit()->GetPassenger(0))
+            return driver->ToPlayer();
+        return nullptr;
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        _timer = 1000;
+        Player* player = GetDriver();
+        bool throwing = me->GetEntry() == NPC_BUCCANEER;
+        if (!player || (throwing ? player->GetQuestStatus(QUEST_NECESSARY_ROUGHNESS) != QUEST_STATUS_INCOMPLETE :
+            player->GetQuestStatus(QUEST_FOURTH_AND_GOAL) != QUEST_STATUS_INCOMPLETE && player->GetQuestStatus(QUEST_FOURTH_AND_GOAL_ALT) != QUEST_STATUS_INCOMPLETE))
+        {
+            _sharks.DespawnAll();
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (!throwing)
+            return;
+
+        // Replenish the eight lanes. A missed throw must never strand the driver.
+        for (uint8 lane = 0; lane < 8; ++lane)
+        {
+            if (Creature* shark = ObjectAccessor::GetCreature(*me, _lanes[lane]))
+            {
+                if (shark->GetPositionX() < -8255.0f)
+                    continue;
+
+                shark->DespawnOrUnsummon();
+            }
+
+            float y = 1466.0f + 5.0f * lane;
+            if (Creature* shark = me->SummonCreature(NPC_SHARK, -8318.0f, y, 45.7f, 0.0f, TEMPSUMMON_TIMED_DESPAWN, 40000))
+            {
+                _lanes[lane] = shark->GetGUID();
+                _sharks.Summon(shark);
+                shark->SetReactState(REACT_PASSIVE);
+                shark->SetWalk(true);
+                shark->GetMotionMaster()->MovePoint(1, -8253.0f, y, 41.6f, false);
+            }
+        }
+    }
+
+    void SummonedCreatureDespawn(Creature* summon) override
+    {
+        _sharks.Despawn(summon);
+    }
+
+    void SpellHitTarget(Unit* target, SpellInfo const* spell) override
+    {
+        Player* player = GetDriver();
+        if (!player)
+            return;
+
+        if (spell->Id == SPELL_THROW_IMPACT && target->GetEntry() == NPC_SHARK)
+        {
+            // Adjacent players may be playing on the same field.
+            for (ObjectGuid& lane : _lanes)
+                if (lane == target->GetGUID())
+                {
+                    lane.Clear();
+                    target->ToCreature()->DespawnOrUnsummon();
+                    player->KilledMonsterCredit(NPC_SHARK);
+                    break;
+                }
+        }
+        else if (spell->Id == SPELL_KICK_IMPACT && target->GetEntry() == NPC_GOAL && !_scored)
+        {
+            _scored = true;
+            player->KilledMonsterCredit(NPC_GOAL);
+            if (Creature* dragon = player->SummonCreature(NPC_DEATHWING, -8400.0f, 1482.0f, 146.0f, 0.0f, TEMPSUMMON_TIMED_DESPAWN, 10000, true))
+            {
+                dragon->SetReactState(REACT_PASSIVE);
+                dragon->SetDisableGravity(true);
+                dragon->SetCanFly(true);
+                dragon->SetSpeedRate(MOVE_FLIGHT, 4.0f);
+                dragon->GetMotionMaster()->MovePoint(1, -8170.0f, 1482.0f, 73.0f, false);
+                dragon->PlayDirectSound(SOUND_DEATHWING, player);
+            }
+            player->CastSpell(player, SPELL_EARTHQUAKE, true);
+            _timer = 8000;
+        }
+    }
+
+private:
+    SummonList _sharks;
+    ObjectGuid _lanes[8];
+    uint32 _timer = 1000;
+    bool _scored = false;
+};
 }
 
 void AddSC_kezan()
 {
     RegisterSpellScript(spell_kezan_hot_rod);
     RegisterCreatureAI(npc_kezan_hot_rod);
+    RegisterCreatureAI(npc_kezan_buccaneer);
 }
