@@ -14875,9 +14875,14 @@ bool Player::CanCompleteQuest(uint32 quest_id)
         if (!qInfo->IsRepeatable() && m_RewardedQuests.find(quest_id) != m_RewardedQuests.end())
             return false;                                   // not allow re-complete quest
 
-        // auto complete quest
-        if (qInfo->IsAutoComplete() && CanTakeQuest(qInfo, false))
-            return true;
+        // Repeatable deliveries outside the quest log depend on the items currently in the player's bags.
+        if (qInfo->IsAutoComplete() && GetQuestStatus(quest_id) == QUEST_STATUS_NONE)
+        {
+            if (qInfo->IsRepeatable() && qInfo->HasSpecialFlag(QUEST_SPECIAL_FLAGS_DELIVER))
+                return CanCompleteRepeatableQuest(qInfo);
+
+            return CanTakeQuest(qInfo, false);
+        }
 
         QuestStatusMap::iterator itr = m_QuestStatus.find(quest_id);
         if (itr == m_QuestStatus.end())

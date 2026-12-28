@@ -38,6 +38,25 @@
 #include "World.h"
 #include "WorldPacket.h"
 
+// Item removal only updates quests in the log. For an unlogged delivery,
+// wait until the reward is confirmed before recording completion.
+static bool IsUnloggedRepeatableDelivery(Quest const* quest, QuestStatus status)
+{
+    return status == QUEST_STATUS_NONE && quest->IsAutoComplete() && quest->IsRepeatable() &&
+        quest->HasSpecialFlag(QUEST_SPECIAL_FLAGS_DELIVER) && !quest->HasFlag(QUEST_FLAGS_TRACKING);
+}
+
+static bool CheckRepeatableDelivery(Player* player, Quest const* quest, ObjectGuid questGiver)
+{
+    if (player->CanCompleteRepeatableQuest(quest))
+        return true;
+
+    // Refresh the item prompt if the inventory changed while the dialog was open.
+    if (player->CanTakeQuest(quest, false))
+        player->PlayerTalkClass->SendQuestGiverRequestItems(quest, questGiver, false, false);
+    return false;
+}
+
 void WorldSession::HandleQuestgiverStatusQueryOpcode(WorldPackets::Quest::QuestGiverStatusQuery& packet)
 {
     uint32 questStatus = DIALOG_STATUS_NONE;
@@ -347,16 +366,24 @@ void WorldSession::HandleQuestgiverChooseRewardOpcode(WorldPackets::Quest::Quest
             return;
     }
 
-    if ((!_player->CanSeeStartQuest(quest) &&  _player->GetQuestStatus(packet.QuestID) == QUEST_STATUS_NONE) ||
-        (_player->GetQuestStatus(packet.QuestID) != QUEST_STATUS_COMPLETE && !quest->IsAutoComplete()))
+    QuestStatus const status = _player->GetQuestStatus(packet.QuestID);
+    if ((status == QUEST_STATUS_NONE && !_player->CanSeeStartQuest(quest)) ||
+        (status != QUEST_STATUS_COMPLETE && !quest->IsAutoComplete()))
     {
         TC_LOG_ERROR("network", "Error in QUEST_STATUS_COMPLETE: player %s (%s) tried to complete quest %u, but is not allowed to do so (possible packet-hacking or high latency)",
             _player->GetName().c_str(), _player->GetGUID().ToString().c_str(), packet.QuestID);
         return;
     }
 
+    bool const repeatableDelivery = IsUnloggedRepeatableDelivery(quest, status);
+    if (repeatableDelivery && !CheckRepeatableDelivery(_player, quest, packet.QuestGiverGUID))
+        return;
+
     if (_player->CanRewardQuest(quest, packet.ItemChoiceID, true))
     {
+        if (repeatableDelivery)
+            _player->CompleteQuest(packet.QuestID);
+
         _player->RewardQuest(quest, packet.ItemChoiceID, object);
 
         switch (object->GetTypeId())
@@ -430,14 +457,25 @@ void WorldSession::HandleQuestgiverRequestRewardOpcode(WorldPackets::Quest::Ques
     if (!_player->CanInteractWithQuestGiver(object))
         return;
 
-    if (_player->CanCompleteQuest(packet.QuestID))
-        _player->CompleteQuest(packet.QuestID);
-
-    if (_player->GetQuestStatus(packet.QuestID) != QUEST_STATUS_COMPLETE)
+    Quest const* quest = sObjectMgr->GetQuestTemplate(packet.QuestID);
+    if (!quest)
         return;
 
-    if (Quest const* quest = sObjectMgr->GetQuestTemplate(packet.QuestID))
-        _player->PlayerTalkClass->SendQuestGiverOfferReward(quest, packet.QuestGiverGUID, true);
+    if (IsUnloggedRepeatableDelivery(quest, _player->GetQuestStatus(packet.QuestID)))
+    {
+        if (!CheckRepeatableDelivery(_player, quest, packet.QuestGiverGUID))
+            return;
+    }
+    else
+    {
+        if (_player->CanCompleteQuest(packet.QuestID))
+            _player->CompleteQuest(packet.QuestID);
+
+        if (_player->GetQuestStatus(packet.QuestID) != QUEST_STATUS_COMPLETE)
+            return;
+    }
+
+    _player->PlayerTalkClass->SendQuestGiverOfferReward(quest, packet.QuestGiverGUID, true);
 }
 
 void WorldSession::HandleQuestLogRemoveQuest(WorldPackets::Quest::QuestLogRemoveQuest& packet)
