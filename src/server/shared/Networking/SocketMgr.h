@@ -39,10 +39,10 @@ public:
     {
         ASSERT(threadCount > 0);
 
-        AsyncAcceptor* acceptor = nullptr;
+        std::unique_ptr<AsyncAcceptor> acceptor;
         try
         {
-            acceptor = new AsyncAcceptor(ioContext, bindIp, port);
+            acceptor = std::make_unique<AsyncAcceptor>(ioContext, bindIp, port);
         }
         catch (boost::system::system_error const& err)
         {
@@ -56,7 +56,7 @@ public:
             return false;
         }
 
-        _acceptor = acceptor;
+        _acceptor = acceptor.release();
         _threadCount = threadCount;
         _threads = CreateThreads();
 
@@ -120,10 +120,10 @@ public:
         return min;
     }
 
-    std::pair<tcp::socket*, uint32> GetSocketForAccept()
+    AsyncAcceptor::AcceptTarget SelectAcceptTarget()
     {
         uint32 threadIndex = SelectThreadWithMinConnections();
-        return std::make_pair(_threads[threadIndex].GetSocketForAccept(), threadIndex);
+        return { _threads[threadIndex].GetExecutor(), threadIndex };
     }
 
 protected:

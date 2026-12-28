@@ -8,7 +8,9 @@ and should produce one greeting timeout in the network log.
 import argparse
 import socket
 import struct
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 
 SERVER_HELLO = b"WORLD OF WARCRAFT CONNECTION - SERVER TO CLIENT\n"
@@ -30,7 +32,7 @@ def read_greeting(sock):
         raise ValueError("Unexpected worldserver greeting")
 
 
-def check_challenge(port):
+def check_challenge(port, verbose=True):
     start = time.monotonic()
     with socket.create_connection(("127.0.0.1", port), timeout=4) as sock:
         read_greeting(sock)
@@ -43,7 +45,23 @@ def check_challenge(port):
         if (size, opcode) != (51, 0x3048):  # SMSG_AUTH_CHALLENGE
             raise ValueError(f"Unexpected packet {opcode:#x} of size {size} on port {port}")
         read_exact(sock, size - 2)
-        print(f"Port {port} greeted in {elapsed * 1000:.0f} ms and sent the auth challenge")
+        if verbose:
+            print(f"Port {port} greeted in {elapsed * 1000:.0f} ms and sent the auth challenge")
+
+
+def check_concurrent_connections(world_port, instance_port):
+    # The default single network thread serves both listeners. Exercise
+    # overlapping accepts even when the two ports have different greeting delays.
+    ready = threading.Barrier(2, timeout=5)
+
+    def connect(port):
+        ready.wait()
+        check_challenge(port, verbose=False)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for _ in range(20):
+            list(pool.map(connect, (world_port, instance_port)))
+    print("Both listeners completed 20 simultaneous pairs of handshakes")
 
 
 def main():
@@ -51,6 +69,8 @@ def main():
     parser.add_argument("--world-port", type=int, default=8085)
     parser.add_argument("--instance-port", type=int, default=8086)
     args = parser.parse_args()
+
+    check_concurrent_connections(args.world_port, args.instance_port)
 
     with socket.create_connection(("127.0.0.1", args.instance_port), timeout=4) as silent:
         read_greeting(silent)

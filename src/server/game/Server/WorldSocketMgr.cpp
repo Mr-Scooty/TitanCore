@@ -76,30 +76,31 @@ bool WorldSocketMgr::StartWorldNetwork(Trinity::Asio::IoContext& ioContext, std:
         return false;
     }
 
-    if (!BaseSocketMgr::StartNetwork(ioContext, bindIp, port, threadCount))
-        return false;
-
-    AsyncAcceptor* instanceAcceptor = nullptr;
+    // Bind both listeners before starting any network threads.
+    std::unique_ptr<AsyncAcceptor> instanceAcceptor;
     try
     {
-        instanceAcceptor = new AsyncAcceptor(ioContext, bindIp, instancePort);
+        instanceAcceptor = std::make_unique<AsyncAcceptor>(ioContext, bindIp, instancePort);
     }
     catch (boost::system::system_error const& err)
     {
-        TC_LOG_ERROR("network", "Exception caught in WorldSocketMgr::StartNetwork (%s:%u): %s", bindIp.c_str(), port, err.what());
+        TC_LOG_ERROR("network", "Exception caught in WorldSocketMgr::StartWorldNetwork (%s:%u): %s", bindIp.c_str(), instancePort, err.what());
         return false;
     }
 
     if (!instanceAcceptor->Bind())
     {
-        TC_LOG_ERROR("network", "StartNetwork failed to bind instance socket acceptor");
+        TC_LOG_ERROR("network", "Could not bind the instance listener to %s:%u", bindIp.c_str(), instancePort);
         return false;
     }
 
-    _instanceAcceptor = instanceAcceptor;
+    if (!BaseSocketMgr::StartNetwork(ioContext, bindIp, port, threadCount))
+        return false;
 
-    _acceptor->SetSocketFactory(std::bind(&BaseSocketMgr::GetSocketForAccept, this));
-    _instanceAcceptor->SetSocketFactory(std::bind(&BaseSocketMgr::GetSocketForAccept, this));
+    _instanceAcceptor = instanceAcceptor.release();
+
+    _acceptor->SetTargetSelector(std::bind(&BaseSocketMgr::SelectAcceptTarget, this));
+    _instanceAcceptor->SetTargetSelector(std::bind(&BaseSocketMgr::SelectAcceptTarget, this));
 
     _acceptor->AsyncAcceptWithCallback<&OnSocketAccept>();
     _instanceAcceptor->AsyncAcceptWithCallback<&OnSocketAccept>();

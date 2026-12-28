@@ -24,6 +24,7 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <functional>
 #include <atomic>
+#include <utility>
 
 using boost::asio::ip::tcp;
 
@@ -33,10 +34,10 @@ class AsyncAcceptor
 {
 public:
     typedef void(*AcceptCallback)(tcp::socket&& newSocket, uint32 threadIndex);
+    using AcceptTarget = std::pair<tcp::socket::executor_type, uint32>;
 
     AsyncAcceptor(Trinity::Asio::IoContext& ioContext, std::string const& bindIp, uint16 port) :
-        _acceptor(ioContext), _endpoint(Trinity::Net::make_address(bindIp), port),
-        _socket(ioContext), _closed(false), _socketFactory(std::bind(&AsyncAcceptor::DefeaultSocketFactory, this))
+        _acceptor(ioContext), _endpoint(Trinity::Net::make_address(bindIp), port), _closed(false)
     {
     }
 
@@ -46,18 +47,17 @@ public:
     template<AcceptCallback acceptCallback>
     void AsyncAcceptWithCallback()
     {
-        tcp::socket* socket;
-        uint32 threadIndex;
-        std::tie(socket, threadIndex) = _socketFactory();
-        _acceptor.async_accept(*socket, [this, socket, threadIndex](boost::system::error_code error)
+        // Realm and instance listeners can select the same network thread.
+        // Share only its executor. Asio gives each pending accept its own socket.
+        AcceptTarget target = _selectTarget ? _selectTarget() : AcceptTarget{ _acceptor.get_executor(), 0 };
+        _acceptor.async_accept(target.first, [this, threadIndex = target.second](boost::system::error_code error, tcp::socket socket)
         {
             if (!error)
             {
                 try
                 {
-                    socket->non_blocking(true);
-
-                    acceptCallback(std::move(*socket), threadIndex);
+                    socket.non_blocking(true);
+                    acceptCallback(std::move(socket), threadIndex);
                 }
                 catch (boost::system::system_error const& err)
                 {
@@ -79,6 +79,13 @@ public:
             TC_LOG_INFO("network", "Failed to open acceptor %s", errorCode.message().c_str());
             return false;
         }
+
+#if TRINITY_PLATFORM != TRINITY_PLATFORM_WINDOWS
+        // After closing a silent client, TIME_WAIT can outlive a quick restart.
+        _acceptor.set_option(tcp::acceptor::reuse_address(true), errorCode);
+        if (errorCode)
+            TC_LOG_WARN("network", "Could not set SO_REUSEADDR on port %u: %s", _endpoint.port(), errorCode.message().c_str());
+#endif
 
         _acceptor.bind(_endpoint, errorCode);
         if (errorCode)
@@ -106,29 +113,25 @@ public:
         _acceptor.close(err);
     }
 
-    void SetSocketFactory(std::function<std::pair<tcp::socket*, uint32>()> func) { _socketFactory = func; }
+    void SetTargetSelector(std::function<AcceptTarget()> selectTarget) { _selectTarget = std::move(selectTarget); }
 
 private:
-    std::pair<tcp::socket*, uint32> DefeaultSocketFactory() { return std::make_pair(&_socket, 0); }
-
     tcp::acceptor _acceptor;
     tcp::endpoint _endpoint;
-    tcp::socket _socket;
     std::atomic<bool> _closed;
-    std::function<std::pair<tcp::socket*, uint32>()> _socketFactory;
+    std::function<AcceptTarget()> _selectTarget;
 };
 
 template<class T>
 void AsyncAcceptor::AsyncAccept()
 {
-    _acceptor.async_accept(_socket, [this](boost::system::error_code error)
+    _acceptor.async_accept([this](boost::system::error_code error, tcp::socket socket)
     {
         if (!error)
         {
             try
             {
-                // this-> is required here to fix an segmentation fault in gcc 4.7.2 - reason is lambdas in a templated class
-                std::make_shared<T>(std::move(this->_socket))->Start();
+                std::make_shared<T>(std::move(socket))->Start();
             }
             catch (boost::system::system_error const& err)
             {
@@ -136,7 +139,6 @@ void AsyncAcceptor::AsyncAccept()
             }
         }
 
-        // lets slap some more this-> on this so we can fix this bug with gcc 4.7.2 throwing internals in yo face
         if (!_closed)
             this->AsyncAccept<T>();
     });
