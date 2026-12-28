@@ -15,6 +15,8 @@
 
 #include "ScriptMgr.h"
 #include "CombatAI.h"
+#include "GameObject.h"
+#include "GameObjectAI.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
@@ -24,13 +26,16 @@
 #include "SpellScript.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
+#include <algorithm>
 
 namespace
 {
 enum KezanQuests
 {
     QUEST_ROLLING_WITH_MY_HOMIES = 14071,
-    QUEST_ROBBING_HOODS          = 14121
+    QUEST_ROBBING_HOODS          = 14121,
+    QUEST_GREAT_BANK_HEIST       = 14122,
+    QUEST_LIBERATE_KAJAMITE      = 14124
 };
 
 struct FriendPickup
@@ -108,6 +113,11 @@ struct npc_kezan_hot_rod : VehicleAI
             me->DespawnOrUnsummon();
             return;
         }
+
+        if (driver->GetQuestStatus(QUEST_ROBBING_HOODS) == QUEST_STATUS_INCOMPLETE)
+            if (Creature* looter = me->FindNearestCreature(35234, 4.0f))
+                if (driver->AddItem(47530, 1)) // Stolen Loot
+                    looter->DespawnOrUnsummon();
 
         // Restore the seats from the driver's quest log when the keys are reused.
         QuestStatus status = driver->GetQuestStatus(QUEST_ROLLING_WITH_MY_HOMIES);
@@ -348,6 +358,140 @@ class spell_kezan_party_favor : public SpellScript
         OnEffectHitTarget += SpellEffectFn(spell_kezan_party_favor::Entertain, EFFECT_0, SPELL_EFFECT_DUMMY);
     }
 };
+enum Vault
+{
+    NPC_VAULT           = 35486,
+    SPELL_SUMMON_VAULT  = 67488,
+    SPELL_VAULT_CRACKED = 67492,
+    SPELL_TOOL_TIMER    = 67502,
+    ITEM_RICHES         = 46858
+};
+
+// The prompt groups in creature_text follow the vault's action bar order.
+uint32 const VaultTools[] = { 67526, 67508, 67524, 67525, 67522 };
+
+struct go_kezan_vault : GameObjectAI
+{
+    explicit go_kezan_vault(GameObject* object) : GameObjectAI(object) { }
+
+    bool GossipHello(Player* player, bool) override
+    {
+        if (player->GetQuestStatus(QUEST_GREAT_BANK_HEIST) == QUEST_STATUS_INCOMPLETE && !player->GetVehicle() && !player->IsInCombat())
+            player->CastSpell(player, SPELL_SUMMON_VAULT, true);
+
+        return true;
+    }
+};
+
+struct npc_kezan_vault : VehicleAI
+{
+    explicit npc_kezan_vault(Creature* creature) : VehicleAI(creature) { }
+
+    void PassengerBoarded(Unit* passenger, int8 seat, bool apply) override
+    {
+        if (seat != 0 || !passenger->IsPlayer())
+            return;
+
+        if (!apply)
+        {
+            passenger->RemoveAurasDueToSpell(SPELL_TOOL_TIMER);
+            _player.Clear();
+            me->DespawnOrUnsummon(Milliseconds(100));
+            return;
+        }
+
+        _player = passenger->GetGUID();
+        me->SetControlled(true, UNIT_STATE_ROOT);
+        me->RemoveFlag(UNIT_FIELD_FLAGS_2, UNIT_FLAG2_REGENERATE_POWER);
+        me->SetMaxPower(POWER_MANA, 100);
+        me->SetPower(POWER_MANA, 0);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        Player* player = ObjectAccessor::GetPlayer(*me, _player);
+        if (!player || player->GetQuestStatus(QUEST_GREAT_BANK_HEIST) != QUEST_STATUS_INCOMPLETE || _finished)
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (_waiting)
+            me->ModifyPower(POWER_MANA, -10);
+
+        uint8 index = urand(0, 4);
+        _tool = VaultTools[index];
+        me->CastSpell(player, SPELL_TOOL_TIMER, true);
+        Talk(index, player);
+        _timer = 5000;
+        _waiting = true;
+    }
+
+    void SpellHit(Unit* caster, SpellInfo const* spell) override
+    {
+        if (!_waiting || caster->GetGUID() != _player || std::find(std::begin(VaultTools), std::end(VaultTools), spell->Id) == std::end(VaultTools))
+            return;
+
+        Player* player = ObjectAccessor::GetPlayer(*me, _player);
+        if (!player || player->GetQuestStatus(QUEST_GREAT_BANK_HEIST) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        player->RemoveAurasDueToSpell(SPELL_TOOL_TIMER);
+        _waiting = false;
+        _timer = 1000;
+        me->ModifyPower(POWER_MANA, spell->Id == _tool ? 10 : -10);
+        if (me->GetPower(POWER_MANA) == 100)
+        {
+            _finished = true;
+            if (!player->HasItemCount(ITEM_RICHES))
+                me->CastSpell(player, SPELL_VAULT_CRACKED, true);
+            if (player->HasItemCount(ITEM_RICHES))
+            {
+                Talk(5, player);
+                player->KilledMonsterCredit(NPC_VAULT);
+            }
+        }
+    }
+
+private:
+    ObjectGuid _player;
+    uint32 _timer = 1000;
+    uint32 _tool = 0;
+    bool _waiting = false;
+    bool _finished = false;
+};
+
+class spell_kezan_kablooey_bombs : public SpellScript
+{
+    PrepareSpellScript(spell_kezan_kablooey_bombs);
+
+    void Blast(SpellEffIndex index)
+    {
+        PreventHitDefaultEffect(index);
+        Player* player = GetCaster()->ToPlayer();
+        GameObject* deposit = GetHitGObj();
+        if (!player || player->GetQuestStatus(QUEST_LIBERATE_KAJAMITE) != QUEST_STATUS_INCOMPLETE ||
+            !deposit || deposit->GetEntry() != 195488 || !deposit->isSpawned())
+            return;
+
+        for (uint8 i = 0; i < 3; ++i)
+            player->SummonGameObject(195492, deposit->GetNearPosition(1.5f, i * 2.0f * float(M_PI) / 3.0f), QuaternionData(), 60);
+
+        deposit->SetRespawnTime(30);
+        deposit->UpdateObjectVisibility();
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_kezan_kablooey_bombs::Blast, EFFECT_0, SPELL_EFFECT_ACTIVATE_OBJECT);
+    }
+};
 }
 
 void AddSC_kezan()
@@ -356,4 +500,7 @@ void AddSC_kezan()
     RegisterCreatureAI(npc_kezan_hot_rod);
     RegisterCreatureAI(npc_kezan_buccaneer);
     RegisterSpellScript(spell_kezan_party_favor);
+    RegisterGameObjectAI(go_kezan_vault);
+    RegisterCreatureAI(npc_kezan_vault);
+    RegisterSpellScript(spell_kezan_kablooey_bombs);
 }
