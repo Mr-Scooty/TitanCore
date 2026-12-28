@@ -20,6 +20,7 @@
 #include "Player.h"
 #include "ScriptedCreature.h"
 #include "Spell.h"
+#include "SpellAuras.h"
 #include "SpellScript.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
@@ -269,6 +270,84 @@ private:
     uint32 _timer = 1000;
     bool _scored = false;
 };
+struct PartyFavor
+{
+    uint32 Request;
+    uint32 Spell;
+    SpellCustomErrors Error;
+    uint8 Response;
+};
+
+PartyFavor const PartyFavors[] =
+{
+    { 75042, 66909, SPELL_CUSTOM_ERROR_PARTYGOER_MORE_BUBBLY,    5 },
+    { 75044, 66910, SPELL_CUSTOM_ERROR_PARTYGOER_NEED_BUCKET,    6 },
+    { 75046, 66911, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_TO_DANCE,  7 },
+    { 75048, 66912, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_FIREWORKS, 8 },
+    { 75050, 66913, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_APPETIZER, 9 }
+};
+
+class spell_kezan_party_favor : public SpellScript
+{
+    PrepareSpellScript(spell_kezan_party_favor);
+
+    enum Party
+    {
+        NPC_PARTYGOER        = 35175,
+        NPC_PARTYGOER_TALK   = 35186,
+        SPELL_PARTY_ENSEMBLE = 66908,
+        SPELL_HAPPY          = 66916
+    };
+
+    SpellCastResult CheckGuest()
+    {
+        Unit* guest = GetExplTargetUnit();
+        if (!GetCaster()->IsPlayer() || !GetCaster()->HasAura(SPELL_PARTY_ENSEMBLE) || !guest ||
+            (guest->GetEntry() != NPC_PARTYGOER && guest->GetEntry() != NPC_PARTYGOER_TALK) ||
+            guest->HasAura(SPELL_HAPPY, GetCaster()->GetGUID()))
+            return SPELL_FAILED_BAD_TARGETS;
+
+        for (PartyFavor const& favor : PartyFavors)
+            if (guest->HasAura(favor.Request))
+            {
+                if (GetSpellInfo()->Id == favor.Spell)
+                    return SPELL_CAST_OK;
+
+                SetCustomCastResultMessage(favor.Error);
+                return SPELL_FAILED_CUSTOM_ERROR;
+            }
+
+        return SPELL_FAILED_BAD_TARGETS;
+    }
+
+    void Entertain(SpellEffIndex)
+    {
+        Creature* guest = GetHitCreature();
+        Player* player = GetCaster()->ToPlayer();
+        if (!guest || !player || guest->HasAura(SPELL_HAPPY, player->GetGUID()))
+            return;
+
+        for (PartyFavor const& favor : PartyFavors)
+            if (favor.Spell == GetSpellInfo()->Id && guest->HasAura(favor.Request))
+            {
+                // The request belongs to the spawn. Remember the response per host.
+                if (Aura* happy = player->AddAura(SPELL_HAPPY, guest))
+                    happy->SetDuration(60000);
+
+                if (guest->GetEntry() == NPC_PARTYGOER_TALK)
+                    guest->AI()->Talk(favor.Response, player);
+                guest->HandleEmoteCommand(EMOTE_ONESHOT_CHEER);
+                player->KilledMonsterCredit(NPC_PARTYGOER);
+                break;
+            }
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_kezan_party_favor::CheckGuest);
+        OnEffectHitTarget += SpellEffectFn(spell_kezan_party_favor::Entertain, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
 }
 
 void AddSC_kezan()
@@ -276,4 +355,5 @@ void AddSC_kezan()
     RegisterSpellScript(spell_kezan_hot_rod);
     RegisterCreatureAI(npc_kezan_hot_rod);
     RegisterCreatureAI(npc_kezan_buccaneer);
+    RegisterSpellScript(spell_kezan_party_favor);
 }
