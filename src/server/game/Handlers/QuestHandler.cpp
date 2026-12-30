@@ -119,6 +119,12 @@ void WorldSession::HandleQuestgiverHelloOpcode(WorldPackets::Quest::QuestGiverHe
     creature->GetAI()->sGossipHello(_player);
 }
 
+void WorldSession::SendSelfQuestOffer(Quest const* quest)
+{
+    _selfQuestOffer = quest->GetQuestId();
+    _player->PlayerTalkClass->SendQuestGiverQuestDetails(quest, _player->GetGUID(), true, false);
+}
+
 void WorldSession::HandleQuestgiverAcceptQuestOpcode(WorldPackets::Quest::QuestGiverAcceptQuest& packet)
 {
     TC_LOG_DEBUG("network", "WORLD: Received CMSG_QUESTGIVER_ACCEPT_QUEST %s, quest = %u, startcheat = %u", packet.QuestGiverGUID.ToString().c_str(), packet.QuestID, packet.StartCheat);
@@ -144,8 +150,8 @@ void WorldSession::HandleQuestgiverAcceptQuestOpcode(WorldPackets::Quest::QuestG
 
     if (object == _player)
     {
-        // The follow-up to a remotely turned-in quest can be offered by the
-        // player's own GUID. Only accept the exact quest sent by this session.
+        // A spell or a remote turn-in can offer a quest with the player's
+        // own GUID. Only accept the exact quest sent by this session.
         if (packet.QuestID <= 0 || _selfQuestOffer != uint32(packet.QuestID))
         {
             CLOSE_GOSSIP_CLEAR_DIVIDER();
@@ -401,12 +407,14 @@ void WorldSession::HandleQuestgiverChooseRewardOpcode(WorldPackets::Quest::Quest
                         // Only send the quest to the player if the conditions are met
                         if (_player->CanTakeQuest(nextQuest, false))
                         {
-                            if (nextQuest->IsAutoAccept() && _player->CanAddQuest(nextQuest, true))
+                            bool autoAccepted = nextQuest->IsAutoAccept() && _player->CanAddQuest(nextQuest, true);
+                            if (autoAccepted)
                                 _player->AddQuestAndCheckCompletion(nextQuest, object);
-                            else if (object == _player)
-                                _selfQuestOffer = nextQuest->GetQuestId();
 
-                            _player->PlayerTalkClass->SendQuestGiverQuestDetails(nextQuest, object->GetGUID(), true, false);
+                            if (object == _player && !autoAccepted)
+                                SendSelfQuestOffer(nextQuest);
+                            else
+                                _player->PlayerTalkClass->SendQuestGiverQuestDetails(nextQuest, object->GetGUID(), true, false);
                         }
                     }
 

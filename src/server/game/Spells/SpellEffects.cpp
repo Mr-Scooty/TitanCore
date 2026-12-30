@@ -4995,7 +4995,7 @@ void Spell::EffectQuestStart(SpellEffIndex /*effIndex*/)
             player->PlayerTalkClass->SendQuestGiverQuestDetails(quest, player->GetGUID(), true, true);
         }
         else
-            player->PlayerTalkClass->SendQuestGiverQuestDetails(quest, player->GetGUID(), true, false);
+            player->GetSession()->SendSelfQuestOffer(quest);
     }
 }
 
