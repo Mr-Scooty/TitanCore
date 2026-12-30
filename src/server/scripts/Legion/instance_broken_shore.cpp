@@ -305,8 +305,12 @@ public:
                     _horde.insert(creature->GetGUID());
                     break;
                 case NPC_COMMAND_SHIP:
+                    creature->SetReactState(REACT_PASSIVE);
                     if (creature->GetPositionY() > 2200.0f)
+                    {
+                        creature->setActive(true);
                         _commandShip = creature->GetGUID();
+                    }
                     break;
                 default:
                     break;
@@ -1093,6 +1097,7 @@ public:
                     break;
                 case EVENT_CLIFF_SCENE:
                     _showingCliff = true;
+                    instance->LoadGrid(1075.81f, 2291.56f); // Command ship above the descent
                     instance->LoadGrid(King.GetPositionX(), King.GetPositionY());
                     break;
                 case EVENT_DESCEND:
@@ -1104,11 +1109,21 @@ public:
                     break;
                 case EVENT_BOMBARDMENT:
                     if (Creature* ship = instance->GetCreature(_commandShip))
-                        ForParticipants([ship](Player* player)
+                    {
+                        // One shot per volley, even in a full raid. Snapshot the
+                        // impact point so the player can run out of the blast.
+                        Player* target = nullptr;
+                        uint32 count = 0;
+                        ForParticipants([&](Player* player)
                         {
-                            if (player->IsAlive() && player->IsWithinDist3d(950.0f, 2325.0f, 45.0f, 140.0f))
-                                ship->CastSpell(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), 222182, true);
+                            if (player->IsAlive() && OnMission(player) && player->IsWithinDist3d(950.0f, 2325.0f, 45.0f, 140.0f))
+                                if (urand(1, ++count) == 1)
+                                    target = player;
                         });
+
+                        Position const& impact = target ? target->GetPosition() : DownToVarian[urand(4, 16)];
+                        ship->CastSpell(impact.GetPositionX(), impact.GetPositionY(), impact.GetPositionZ(), SPELL_FEL_ARTILLERY, true);
+                    }
 
                     _story.ScheduleEvent(EVENT_BOMBARDMENT, 6000);
                     break;

@@ -2532,6 +2532,17 @@ void SpellMgr::LoadSpellInfoCorrections()
                 const_cast<SpellEffectInfo*>(trigger)->Effect = 0;
     });
 
+    // Fel Artillery. The command ship supplies the ground position.
+    // Target 125 isn't implemented and target 86 alone would scatter
+    // the shot over the entire 50,000-yard search radius.
+    ApplySpellFix({ 188901 }, [](SpellInfo* spellInfo)
+    {
+        SpellEffectInfo* missile = const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0));
+        missile->TargetA = SpellImplicitTargetInfo(TARGET_DEST_DEST);
+        missile->TargetB = SpellImplicitTargetInfo();
+        spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(174); // 1000 yd
+    });
+
     // Broken Shore: Fel Eruption and both versions of Krosus's Fel Beam
     // use target 129, a forward strip with width in SpellTargetRestrictions.
     ApplySpellFix({ 218621, 182375, 221090 }, [](SpellInfo* spellInfo)
