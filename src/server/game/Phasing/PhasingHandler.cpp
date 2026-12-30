@@ -433,6 +433,7 @@ void PhasingHandler::InitDbPhaseShift(PhaseShift& phaseShift, uint8 phaseUseFlag
 {
     phaseShift.ClearPhases();
     phaseShift.IsDbPhaseShift = true;
+    phaseShift.ExcludeListedPhases = phaseUseFlags == PHASE_USE_FLAGS_DB_EXCLUDE;
 
     EnumClassFlag<PhaseShiftFlags> flags = PhaseShiftFlags::None;
     if (phaseUseFlags & PHASE_USE_FLAGS_ALWAYS_VISIBLE)
@@ -446,7 +447,7 @@ void PhasingHandler::InitDbPhaseShift(PhaseShift& phaseShift, uint8 phaseUseFlag
         for (uint32 phaseInGroup : *phasesInGroup)
             phaseShift.AddPhase(phaseInGroup, GetPhaseFlags(phaseInGroup), nullptr);
 
-    if (phaseShift.Phases.empty() || phaseShift.HasPhase(DEFAULT_PHASE))
+    if (phaseShift.ExcludeListedPhases || phaseShift.Phases.empty() || phaseShift.HasPhase(DEFAULT_PHASE))
     {
         if (flags.HasFlag(PhaseShiftFlags::Inverse))
             flags |= PhaseShiftFlags::InverseUnphased;
@@ -467,7 +468,8 @@ void PhasingHandler::InitDbVisibleMapId(PhaseShift& phaseShift, int32 visibleMap
 bool PhasingHandler::InDbPhaseShift(WorldObject const* object, uint8 phaseUseFlags, uint16 phaseId, uint32 phaseGroupId)
 {
     PhaseShift phaseShift;
-    InitDbPhaseShift(phaseShift, phaseUseFlags, phaseId, phaseGroupId);
+    // DB2 player conditions and area triggers only use client flags.
+    InitDbPhaseShift(phaseShift, phaseUseFlags & ~PHASE_USE_FLAGS_DB_EXCLUDE, phaseId, phaseGroupId);
     return object->GetPhaseShift().CanSee(phaseShift);
 }
 

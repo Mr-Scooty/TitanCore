@@ -838,8 +838,10 @@ enum PhaseUseFlagsValues : uint8
     PHASE_USE_FLAGS_NONE            = 0x0,
     PHASE_USE_FLAGS_ALWAYS_VISIBLE  = 0x1,
     PHASE_USE_FLAGS_INVERSE         = 0x2,
+    // World database only. A default spawn hidden during any listed phase.
+    PHASE_USE_FLAGS_DB_EXCLUDE      = 0x80,
 
-    PHASE_USE_FLAGS_ALL             = PHASE_USE_FLAGS_ALWAYS_VISIBLE | PHASE_USE_FLAGS_INVERSE
+    PHASE_USE_FLAGS_ALL             = PHASE_USE_FLAGS_ALWAYS_VISIBLE | PHASE_USE_FLAGS_INVERSE | PHASE_USE_FLAGS_DB_EXCLUDE
 };
 
 enum PrestigeLevelInfoFlags : uint8

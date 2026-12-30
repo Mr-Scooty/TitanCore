@@ -702,7 +702,7 @@ bool Map::AddToMap(Transport* obj)
     {
         for (Map::PlayerList::const_iterator itr = GetPlayers().begin(); itr != GetPlayers().end(); ++itr)
         {
-            if (itr->GetSource()->GetTransport() != obj)
+            if (itr->GetSource()->GetTransport() != obj && itr->GetSource()->IsInPhase(obj))
             {
                 UpdateData data(GetId());
                 obj->BuildCreateUpdateBlockForPlayer(&data, itr->GetSource());
@@ -1012,11 +1012,8 @@ void Map::RemoveFromMap(Transport* obj, bool remove)
         data.BuildPacket(&packet);
         for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
         {
-            if (itr->GetSource()->GetTransport() != obj)
-            {
+            if (itr->GetSource()->GetTransport() != obj && itr->GetSource()->m_visibleTransports.erase(obj->GetGUID()))
                 itr->GetSource()->SendDirectMessage(&packet);
-                itr->GetSource()->m_visibleTransports.erase(obj->GetGUID());
-            }
         }
     }
 
@@ -2997,11 +2994,8 @@ void Map::SendRemoveTransports(Player* player)
     UpdateData transData(player->GetMapId());
     for (Transport* transport : _transports)
     {
-        if (transport != player->GetTransport())
-        {
+        if (transport != player->GetTransport() && player->m_visibleTransports.erase(transport->GetGUID()))
             transport->BuildOutOfRangeUpdateBlock(&transData);
-            player->m_visibleTransports.erase(transport->GetGUID());
-        }
     }
 
     WorldPacket packet;
@@ -3016,7 +3010,9 @@ void Map::SendUpdateTransportVisibility(Player* player)
     for (Transport* transport : _transports)
     {
         auto transportItr = player->m_visibleTransports.find(transport->GetGUID());
-        if (player->IsInPhase(transport))
+        // An arriving passenger needs the deck until they step ashore,
+        // even if the destination has a different version of the pier.
+        if (transport == player->GetTransport() || player->IsInPhase(transport))
         {
             if (transportItr == player->m_visibleTransports.end())
             {

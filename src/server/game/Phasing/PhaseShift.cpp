@@ -89,6 +89,7 @@ void PhaseShift::Clear()
 
 void PhaseShift::ClearPhases()
 {
+    ExcludeListedPhases = false;
     Flags &= EnumClassFlag<PhaseShiftFlags>(PhaseShiftFlags::AlwaysVisible) | PhaseShiftFlags::Inverse;
     Phases.clear();
     NonCosmeticReferences = 0;
@@ -99,9 +100,18 @@ void PhaseShift::ClearPhases()
 
 bool PhaseShift::CanSee(PhaseShift const& other) const
 {
-    if (Flags.HasFlag(PhaseShiftFlags::Unphased) && other.Flags.HasFlag(PhaseShiftFlags::Unphased))
-        return true;
     if (Flags.HasFlag(PhaseShiftFlags::AlwaysVisible) || other.Flags.HasFlag(PhaseShiftFlags::AlwaysVisible))
+        return true;
+    // Inverse phasing accepts any non-shared phase, including the default.
+    // A replacement in a layered phase must hide the normal spawn even when
+    // both the default phase and the replacement phase are active.
+    if (ExcludeListedPhases != other.ExcludeListedPhases)
+    {
+        PhaseShift const& viewer = ExcludeListedPhases ? other : *this;
+        return viewer.Flags.HasFlag(PhaseShiftFlags::Unphased) &&
+            !Trinity::Containers::Intersects(Phases.begin(), Phases.end(), other.Phases.begin(), other.Phases.end());
+    }
+    if (Flags.HasFlag(PhaseShiftFlags::Unphased) && other.Flags.HasFlag(PhaseShiftFlags::Unphased))
         return true;
     if (Flags.HasFlag(PhaseShiftFlags::Inverse) && other.Flags.HasFlag(PhaseShiftFlags::Inverse))
         return true;

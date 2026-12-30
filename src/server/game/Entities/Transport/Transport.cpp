@@ -288,7 +288,11 @@ void Transport::RemovePassenger(WorldObject* passenger)
         TC_LOG_DEBUG("entities.transport", "Object %s removed from transport %s.", passenger->GetName().c_str(), GetName().c_str());
 
         if (Player* plr = passenger->ToPlayer())
+        {
             sScriptMgr->OnRemovePassenger(this, plr);
+            if (IsInWorld() && plr->IsInWorld() && plr->GetMap() == GetMap() && !plr->IsInPhase(this))
+                GetMap()->SendUpdateTransportVisibility(plr);
+        }
     }
 }
 

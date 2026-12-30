@@ -119,6 +119,7 @@ protected:
     int32 CosmeticReferences;
     int32 DefaultReferences;
     bool IsDbPhaseShift;
+    bool ExcludeListedPhases = false;
 };
 
 #endif // PhaseShift_h__
