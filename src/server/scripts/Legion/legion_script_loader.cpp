@@ -33,6 +33,8 @@ namespace
 }
 
 void AddSC_stormwind_harbor();
+void AddSC_broken_shore();
+void AddSC_instance_broken_shore();
 
 void AddLegionScripts()
 {
@@ -41,4 +43,6 @@ void AddLegionScripts()
     RegisterShipModel(28177, 1139872, "7An_Alliancegunship.wmo");
 
     AddSC_stormwind_harbor();
+    AddSC_broken_shore();
+    AddSC_instance_broken_shore();
 }

@@ -1,0 +1,84 @@
+/*
+ * Copyright (C) 2008-2018 TrinityCore <https://www.trinitycore.org/>
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#ifndef LEGION_SCENARIO_H
+#define LEGION_SCENARIO_H
+
+#include "legion_intro.h"
+#include "Conversation.h"
+#include "DB2Stores.h"
+#include "InstanceScenario.h"
+#include "InstanceScript.h"
+#include "Map.h"
+#include "Player.h"
+#include "ScriptMgr.h"
+
+namespace LegionIntro
+{
+    // The scenario owns the criteria. A single kill or interaction must only
+    // advance the shared tree once, irrespective of the number of witnesses.
+    class StoryScenario : public InstanceScript
+    {
+    public:
+        explicit StoryScenario(InstanceMap* map) : InstanceScript(map) { }
+
+        uint32 Step() const
+        {
+            InstanceScenario const* scenario = instance->GetInstanceScenario();
+            return scenario && scenario->GetStep() ? scenario->GetStep()->ID : 0;
+        }
+
+        void Credit(uint32 eventId, Player* player = nullptr)
+        {
+            if (!player)
+                player = Participant();
+
+            if (player && player->GetMap() == instance)
+                if (InstanceScenario* scenario = instance->GetInstanceScenario())
+                    scenario->UpdateCriteria(CRITERIA_TYPE_SEND_EVENT_SCENARIO, eventId, 0, 0, nullptr, player);
+        }
+
+        Player* Participant() const
+        {
+            for (auto const& ref : instance->GetPlayers())
+                if (Player* player = ref.GetSource())
+                    if (player->IsInWorld() && !player->IsGameMaster())
+                        return player;
+
+            return nullptr;
+        }
+
+        template<class Action>
+        void ForParticipants(Action action) const
+        {
+            for (auto const& ref : instance->GetPlayers())
+                if (Player* player = ref.GetSource())
+                    if (player->IsInWorld() && !player->IsGameMaster())
+                        action(player);
+        }
+
+        void Dialogue(uint32 conversationId) const
+        {
+            ForParticipants([conversationId](Player* player)
+            {
+                Conversation::CreateConversation(conversationId, player, player->GetPosition(), { player->GetGUID() });
+            });
+        }
+    };
+}
+
+#endif

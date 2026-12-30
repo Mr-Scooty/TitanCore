@@ -1,0 +1,117 @@
+/*
+ * Copyright (C) 2008-2018 TrinityCore <https://www.trinitycore.org/>
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#ifndef LEGION_BROKEN_SHORE_H
+#define LEGION_BROKEN_SHORE_H
+
+#include "legion_intro.h"
+#include "Player.h"
+
+namespace BrokenShore
+{
+    enum Steps : uint32
+    {
+        THE_BROKEN_SHORE    = 1504,
+        STORM_THE_BEACH     = 1522,
+        DEFEAT_COMMANDER    = 2685,
+        FIND_VARIAN         = 1589,
+        DESTROY_THE_PORTAL  = 1532,
+        RAZE_THE_BLACK_CITY = 1505,
+        THE_HIGHLORD        = 1506,
+        KROSUS              = 1761,
+        STOP_GULDAN         = 2084
+    };
+
+    enum Events : uint32
+    {
+        REACH_THE_SHORE    = 44060,
+        KILL_DEMON         = 44095,
+        DESTROY_SPIRE      = 44077,
+        KILL_FEL_LORD      = 52643,
+        KILL_ARGANOTH      = 45131,
+        LOCATE_VARIAN      = 45228,
+        SHATTER_ANCHOR     = 45288,
+        CITY_ONE           = 44384,
+        CITY_TWO           = 53062,
+        CITY_FIVE          = 53063,
+        CITY_TEN           = 53064,
+        LOCATE_TIRION      = 50027,
+        KILL_KROSUS        = 44669,
+        CONFRONT_GULDAN    = 44826
+    };
+
+    enum Spells : uint32
+    {
+        SPELL_LEAVE_STORMWIND    = 216356,
+        SPELL_ENTER_SCENARIO     = 217273,
+        SPELL_SHIPWRECK          = 199357,
+        SPELL_STAGE_TWO_SCENE    = 218626,
+        SPELL_STAGE_THREE_SCENE  = 181926,
+        SPELL_BROKEN_SHORE_END   = 208513,
+        SPELL_RETURN_TO_SKYFIRE  = 208514
+    };
+
+    enum Scenes : uint32
+    {
+        SCENE_TOMB_OF_SARGERAS = 1340,
+        SCENE_CANNONBALLS      = 1351,
+        PACKAGE_TOMB_OF_SARGERAS = 1666,
+        PACKAGE_CANNONBALLS      = 1677
+    };
+
+    enum Creatures : uint32
+    {
+        NPC_ANGELICA             = 101084,
+        NPC_TIDESONG             = 101086,
+        NPC_GENN                 = 90717,
+        NPC_JAINA                = 90714,
+        NPC_VARIAN               = 90713,
+        NPC_MEKKATORQUE          = 90716,
+        NPC_DREADHOUND           = 90686,
+        NPC_LEGIONNAIRE_KURDUZ   = 109591,
+        NPC_LEGIONNAIRE_RAKKAN   = 109604,
+        NPC_LEGIONNAIRE_ZARDAK   = 109592,
+        NPC_FEL_LORD_KURDUZ      = 91588,
+        NPC_FEL_LORD_RAKKAN      = 109586,
+        NPC_FEL_LORD_ZARDAK      = 109587,
+        NPC_ANCHORING_CRYSTAL    = 91704,
+        NPC_ARGANOTH             = 90705,
+        NPC_SHIELDED_ANCHOR      = 101667,
+        NPC_TIRION               = 91951,
+        NPC_KROSUS               = 90544,
+        NPC_GULDAN               = 94276
+    };
+
+    enum GameObjects : uint32
+    {
+        GO_BATTLESHIP       = 251513,
+        GO_WRECK            = 251604,
+        GO_SPIRE_OF_WOE     = 240194,
+        GO_LEGION_GATEWAY   = 240211,
+        GO_LEGION_CAGE      = 240535,
+        GO_LEGION_CAGE_PATH = 248819
+    };
+
+    inline bool OnMission(Player const* player)
+    {
+        return player->GetTeam() == ALLIANCE &&
+            (player->GetQuestStatus(LegionIntro::QUEST_THE_BATTLE_FOR_BROKEN_SHORE) == QUEST_STATUS_INCOMPLETE ||
+             player->GetQuestStatus(LegionIntro::QUEST_BROKEN_SHORE_BOOST) == QUEST_STATUS_INCOMPLETE);
+    }
+}
+
+#endif
