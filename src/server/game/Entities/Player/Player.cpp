@@ -17857,6 +17857,28 @@ bool Player::LoadFromDB(ObjectGuid guid, SQLQueryHolder *holder)
     MapEntry const* mapEntry = sMapStore.LookupEntry(mapId);
     Map* map = nullptr;
     bool player_at_bg = false;
+    bool questStatusLoaded = false;
+    if (mapEntry && mapEntry->InstanceType == MAP_SCENARIO && !sMapMgr->FindMap(mapId, instanceId))
+    {
+        // Some story scenarios have no exit area trigger. Resolve their
+        // return point before attempting to attach to a vanished transport
+        // or restoring an instance-only taxi path.
+        _LoadQuestStatus(holder->GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_QUEST_STATUS));
+        questStatusLoaded = true;
+        WorldLocation exit;
+        if (sScriptMgr->GetScenarioExit(mapId, this, exit) && exit.IsPositionValid())
+            if (MapEntry const* destination = sMapStore.LookupEntry(exit.GetMapId()))
+                if (!destination->Instanceable() && GetSession()->GetExpansion() >= destination->Expansion())
+                {
+                    mapId = exit.GetMapId();
+                    mapEntry = destination;
+                    instanceId = 0;
+                    transLowGUID = 0;
+                    taxi_nodes.clear();
+                    Relocate(exit);
+                }
+    }
+
     if (!mapEntry || !IsPositionValid())
     {
         TC_LOG_ERROR("entities.player", "Player::LoadFromDB: Player (%s) has invalid coordinates (MapId: %u X: %f Y: %f Z: %f O: %f). Teleport to default race/class locations.",
@@ -18253,7 +18275,8 @@ bool Player::LoadFromDB(ObjectGuid guid, SQLQueryHolder *holder)
         m_deathState = DEAD;
 
     // after spell load, learn rewarded spell if need also
-    _LoadQuestStatus(holder->GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_QUEST_STATUS));
+    if (!questStatusLoaded)
+        _LoadQuestStatus(holder->GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_QUEST_STATUS));
     _LoadQuestStatusObjectives(holder->GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_QUEST_STATUS_OBJECTIVES));
     _LoadQuestStatusRewarded(holder->GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_QUEST_STATUS_REW));
     _LoadDailyQuestStatus(holder->GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_DAILY_QUEST_STATUS));

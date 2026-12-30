@@ -219,6 +219,17 @@ class instance_broken_shore : public InstanceMapScript
 public:
     instance_broken_shore() : InstanceMapScript("instance_broken_shore", MAP_BROKEN_SHORE) { }
 
+    bool GetScenarioExit(Player const* player, WorldLocation& location) const override
+    {
+        if (AssaultComplete(player))
+            return ExitAtSpellTarget(location, SPELL_RETURN_TO_SKYFIRE);
+        if (!OnMission(player))
+            return false;
+
+        location.WorldRelocate(0, -8336.25f, 1376.66f, 9.12f, 3.14f);
+        return true;
+    }
+
     void OnPlayerLeave(InstanceMap* /*map*/, Player* player) override
     {
         player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_TOMB_OF_SARGERAS);

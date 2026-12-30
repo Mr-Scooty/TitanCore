@@ -29,6 +29,7 @@
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "ScenarioMgr.h"
+#include "ScriptMgr.h"
 #include "VMapFactory.h"
 #include "World.h"
 
@@ -174,13 +175,17 @@ Map* MapInstanced::CreateInstanceForPlayer(const uint32 mapId, Player* player, u
                 }
             }
 
-            // A player who left a matched run before the end can queue
-            // again while the completed instance is still loaded.
+            // An expired story run with a scripted return point must start
+            // afresh. A partial save can restore dead creatures without the
+            // corresponding scene, escort and event objectives. Also allow
+            // a player who missed the end of a shared run to queue again.
             if (pSave && GetEntry()->InstanceType == MAP_SCENARIO && (!groupBind || !groupBind->perm))
             {
                 Map* saved = FindInstanceMap(pSave->GetInstanceId());
                 InstanceScenario* scenario = saved ? saved->ToInstanceMap()->GetInstanceScenario() : nullptr;
-                if (scenario && scenario->GetSharedCapacity() && scenario->IsComplete())
+                WorldLocation exit;
+                if ((!saved && sScriptMgr->GetScenarioExit(GetId(), player, exit)) ||
+                    (scenario && scenario->GetSharedCapacity() && scenario->IsComplete()))
                 {
                     if (groupBind)
                         group->UnbindInstance(GetId(), pSave->GetDifficultyID());

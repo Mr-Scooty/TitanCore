@@ -89,7 +89,6 @@ namespace
         SPELL_BEAMING_GAZE       = 210161,
         SPELL_GAZE_HIT           = 210160,
         SPELL_MESSAGE_HEARD      = 218870,
-        SPELL_TO_KARAZHAN        = 226766,
         SPELL_RETURN_TO_ARCHIVE  = 215606,
         SPELL_TELEPORT_VISUAL    = 226678
     };
@@ -260,7 +259,7 @@ namespace
     {
         return player->IsAlive() && !player->IsInCombat() && !player->IsBeingTeleported() &&
             (IsExplorer(player) || player->GetQuestStatus(QUEST_THE_DIAMOND_KING) == QUEST_STATUS_COMPLETE) &&
-            player->GetReqKillOrCastCurrentCount(QUEST_THE_DIAMOND_KING, 109962);
+            player->GetReqKillOrCastCurrentCount(QUEST_THE_DIAMOND_KING, CREDIT_MAGNIS_MESSAGE);
     }
 }
 
@@ -268,6 +267,18 @@ class instance_secrets_of_ulduar : public InstanceMapScript
 {
 public:
     instance_secrets_of_ulduar() : InstanceMapScript("instance_secrets_of_ulduar", MAP_ULDUAR) { }
+
+    bool GetScenarioExit(Player const* player, WorldLocation& location) const override
+    {
+        QuestStatus status = player->GetQuestStatus(QUEST_THE_DIAMOND_KING);
+        if (status == QUEST_STATUS_COMPLETE)
+            return ExitAtSpellTarget(location, SPELL_TO_KARAZHAN, EFFECT_2);
+        if (status != QUEST_STATUS_INCOMPLETE)
+            return false;
+
+        location.WorldRelocate(UlduarPad);
+        return true;
+    }
 
     struct instance_secrets_of_ulduar_InstanceMapScript : public StoryScenario
     {

@@ -26,9 +26,22 @@
 #include "Map.h"
 #include "Player.h"
 #include "ScriptMgr.h"
+#include "SpellMgr.h"
 
 namespace LegionIntro
 {
+    // Use the destination of the usual exit spell without casting it on a
+    // player whose map and auras have not yet been loaded.
+    inline bool ExitAtSpellTarget(WorldLocation& location, uint32 spellId, SpellEffIndex effect = EFFECT_0)
+    {
+        SpellTargetPosition const* target = sSpellMgr->GetSpellTargetPosition(spellId, effect);
+        if (!target)
+            return false;
+
+        location.WorldRelocate(target->target_mapId, target->target_X, target->target_Y, target->target_Z, target->target_Orientation);
+        return true;
+    }
+
     enum StoryData : uint32
     {
         DATA_STORY_STEP = 1,

@@ -221,6 +221,16 @@ class instance_quest_for_the_pillars : public InstanceMapScript
 public:
     instance_quest_for_the_pillars() : InstanceMapScript("instance_quest_for_the_pillars", MAP_KARAZHAN) { }
 
+    bool GetScenarioExit(Player const* player, WorldLocation& location) const override
+    {
+        QuestStatus status = player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS);
+        if (status == QUEST_STATUS_COMPLETE)
+            return ExitAtSpellTarget(location, SPELL_TO_MODERA);
+        if (status == QUEST_STATUS_INCOMPLETE)
+            return ExitAtSpellTarget(location, SPELL_TO_KARAZHAN, EFFECT_2);
+        return false;
+    }
+
     struct instance_quest_for_the_pillars_InstanceMapScript : public StoryScenario
     {
         explicit instance_quest_for_the_pillars_InstanceMapScript(InstanceMap* map) : StoryScenario(map)

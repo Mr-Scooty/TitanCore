@@ -1638,6 +1638,16 @@ InstanceScript* ScriptMgr::CreateInstanceData(InstanceMap* map)
     return tmpscript->GetInstanceScript(map);
 }
 
+bool ScriptMgr::GetScenarioExit(uint32 mapId, Player const* player, WorldLocation& location)
+{
+    InstanceTemplate const* instance = sObjectMgr->GetInstanceTemplate(mapId);
+    if (!instance)
+        return false;
+
+    GET_SCRIPT_RET(InstanceMapScript, instance->ScriptId, script, false);
+    return script->GetScenarioExit(player, location);
+}
+
 bool ScriptMgr::OnDummyEffect(Unit* caster, uint32 spellId, SpellEffIndex effIndex, Item* target)
 {
     ASSERT(caster);

@@ -438,6 +438,13 @@ public:
 
     void OnLogin(Player* player, bool /*firstLogin*/) override
     {
+        // A saved Ulduar run can expire between Magni's message and the
+        // portal. The real exit spell also credits the trip to Karazhan.
+        if (player->GetMapId() == UlduarPad.GetMapId() && player->IsWithinDist3d(&UlduarPad, 3.0f) &&
+            player->GetQuestStatus(QUEST_THE_DIAMOND_KING) == QUEST_STATUS_INCOMPLETE &&
+            player->GetReqKillOrCastCurrentCount(QUEST_THE_DIAMOND_KING, CREDIT_MAGNIS_MESSAGE))
+            player->CastSpell(player, SPELL_TO_KARAZHAN, true);
+
         if (player->HasAura(SPELL_TELEPORT_DALARAN) || player->HasAura(SPELL_ALODI_RITUAL))
         {
             player->RemoveAurasDueToSpell(SPELL_ALODI_RITUAL);

@@ -61,6 +61,7 @@ class Weather;
 class WorldPacket;
 class WorldSocket;
 class WorldObject;
+class WorldLocation;
 class WorldSession;
 
 struct AreaTriggerEntry;
@@ -357,6 +358,10 @@ class TC_GAME_API InstanceMapScript
 
         // Gets an InstanceScript object for this instance.
         virtual InstanceScript* GetInstanceScript(InstanceMap* /*map*/) const { return NULL; }
+
+        // Called at login when a saved scenario no longer exists. The active
+        // quest log is available, but the player has not entered a map yet.
+        virtual bool GetScenarioExit(Player const* /*player*/, WorldLocation& /*location*/) const { return false; }
 };
 
 class TC_GAME_API BattlegroundMapScript : public ScriptObject, public MapScript<BattlegroundMap>
@@ -1017,6 +1022,7 @@ class TC_GAME_API ScriptMgr
     public: /* InstanceMapScript */
 
         InstanceScript* CreateInstanceData(InstanceMap* map);
+        bool GetScenarioExit(uint32 mapId, Player const* player, WorldLocation& location);
 
     public: /* ItemScript */
 

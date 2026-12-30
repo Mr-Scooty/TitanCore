@@ -19,9 +19,14 @@
 #define LEGION_INTRO_H
 
 #include "Define.h"
+#include "Position.h"
 
 namespace LegionIntro
 {
+    inline WorldLocation const UlduarPad(0, -11116.0f, -1867.0f, 760.947f, 1.57f);
+    constexpr uint32 SPELL_TO_KARAZHAN = 226766;
+    constexpr uint32 CREDIT_MAGNIS_MESSAGE = 109962;
+
     enum Quests : uint32
     {
         QUEST_THE_LEGION_RETURNS        = 40519,
