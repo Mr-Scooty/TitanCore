@@ -17923,8 +17923,21 @@ bool Player::LoadFromDB(ObjectGuid guid, SQLQueryHolder *holder)
         ObjectGuid transGUID = ObjectGuid::Create<HighGuid::Transport>(transLowGUID);
 
         Transport* transport = nullptr;
-        if (Transport* go = HashMapHolder<Transport>::Find(transGUID))
-            transport = go;
+        WorldSafeLocsEntry const* checkpoint = nullptr;
+        if (mapEntry->InstanceType == MAP_SCENARIO)
+        {
+            // A party can reach shore and lose its ship while a passenger
+            // is offline. Only restore a ship or checkpoint from that run.
+            if (Map* saved = sMapMgr->FindMap(mapId, instanceId))
+            {
+                transport = saved->GetTransport(transGUID);
+                if (!transport)
+                    if (InstanceScenario const* scenario = saved->ToInstanceMap()->GetInstanceScenario())
+                        checkpoint = scenario->GetCheckpoint();
+            }
+        }
+        else
+            transport = HashMapHolder<Transport>::Find(transGUID);
 
         if (transport)
         {
@@ -17953,6 +17966,8 @@ bool Player::LoadFromDB(ObjectGuid guid, SQLQueryHolder *holder)
                 transport->AddPassenger(this);
             }
         }
+        else if (checkpoint)
+            Relocate(checkpoint->Loc.X, checkpoint->Loc.Y, checkpoint->Loc.Z, checkpoint->Facing * float(M_PI) / 180.0f);
         else
         {
             TC_LOG_ERROR("entities.player", "Player::LoadFromDB: Player (%s) has problems with transport guid (" UI64FMTD "). Teleport to bind location.",
