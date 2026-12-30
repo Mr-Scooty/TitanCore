@@ -194,6 +194,12 @@ UNION ALL SELECT 'Stormwind dock staff' WHERE (
     SELECT COUNT(*) FROM creature WHERE map = 0 AND phaseUseFlags = 128 AND phaseId = 6821
         AND (guid, id) IN ((313520,29712),(313523,26548),(313526,29712))
 ) <> 3
+UNION ALL SELECT 'Light-Infused Crystals' WHERE NOT EXISTS (
+    SELECT 1 FROM gameobject_template g JOIN conditions c ON g.Data10 = c.SourceEntry
+    WHERE g.entry = 251234 AND g.Data10 = 215598 AND c.SourceTypeOrReferenceId = 24
+        AND c.ConditionTypeOrReference = 24 AND c.ConditionTarget = 1 AND c.ConditionValue1 = 3
+        AND c.NegativeCondition = 0
+)
 UNION ALL SELECT 'Harbor weather' WHERE (
     SELECT COUNT(DISTINCT quest_start) FROM spell_area WHERE spell = 214608 AND area = 4411
         AND (quest_start, quest_start_status, quest_end, quest_end_status) IN
@@ -322,6 +328,11 @@ WHERE s.spell_id IS NULL;
 SELECT 'Spire crystals' AS problem
 WHERE (SELECT COUNT(DISTINCT seat_id) FROM vehicle_template_accessory
        WHERE entry = 109494 AND accessory_entry = 91704 AND seat_id BETWEEN 0 AND 2) <> 3
+UNION ALL SELECT 'Command ship above the road to Varian'
+WHERE NOT EXISTS (
+    SELECT 1 FROM creature c JOIN creature_template t ON c.id = t.entry
+    WHERE c.map = 1460 AND c.id = 101103 AND c.position_y > 2200 AND t.faction = 2780
+)
 UNION ALL SELECT 'Siege cannon'
 WHERE NOT EXISTS (SELECT 1 FROM npc_spellclick_spells WHERE npc_entry = 100959 AND spell_id = 199980)
 UNION ALL SELECT 'Flight to Stormwind Keep'
