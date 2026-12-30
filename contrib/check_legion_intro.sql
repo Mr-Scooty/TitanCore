@@ -105,7 +105,7 @@ WITH actors (map_id, phase_id, entry, qty, script) AS
     UNION ALL SELECT 0, 7621, 113637, 1, ''
     UNION ALL SELECT 0, 7625, 113655, 1, 'npc_diamond_king_brann'
     UNION ALL SELECT 1579, 0, 106685, 1, ''
-    UNION ALL SELECT 1579, 0, 101427, 1, 'npc_ulduar_companion'
+    UNION ALL SELECT 1579, 0, 107771, 1, 'npc_ulduar_companion'
     UNION ALL SELECT 1579, 0, 106691, 1, 'npc_ulduar_companion'
     UNION ALL SELECT 1579, 0, 106697, 1, 'npc_ulduar_companion'
     UNION ALL SELECT 0, 7623, 101547, 1, 'npc_khadgar_at_karazhan'
@@ -124,6 +124,14 @@ WHERE a.qty <> (
       AND COALESCE(NULLIF(c.ScriptName, ''), t.ScriptName) = a.script
       AND t.maxlevel + IF(t.HealthScalingExpansion = -1, 110, 0) <= 115
       AND EXISTS (SELECT 1 FROM creature_model_info m WHERE m.DisplayID = t.modelid1)
+);
+
+-- Medivh's Arcane Protector is summoned when the memory ends.
+SELECT 'Arcane Protector' AS problem
+WHERE NOT EXISTS (
+    SELECT 1 FROM creature_template t JOIN creature_template_scaling s ON s.Entry = t.entry
+    WHERE t.entry = 112525 AND t.ScriptName = 'npc_karazhan_scenario_protector'
+      AND t.faction = 2780 AND s.LevelScalingMin = 98 AND s.LevelScalingMax = 110
 );
 
 SELECT 'Level offset applied to absolute NPC level' AS problem, entry, name, maxlevel

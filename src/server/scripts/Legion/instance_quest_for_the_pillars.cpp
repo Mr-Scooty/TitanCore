@@ -58,7 +58,7 @@ namespace
         NPC_VISION_KHADGAR      = 101281,
         NPC_VISION_MEDIVH       = 101285,
         NPC_ECHO_OF_MEDIVH      = 102257,
-        NPC_ARCANE_PROTECTOR    = 112535,
+        NPC_ARCANE_PROTECTOR    = 112525,
         NPC_THARZUL             = 102258,
         NPC_FELBLADE_SENTRY     = 103892,
         NPC_RAGING_BERSERKER    = 103905,

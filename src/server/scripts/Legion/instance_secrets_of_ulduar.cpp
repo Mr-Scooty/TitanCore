@@ -59,7 +59,7 @@ namespace
     enum ExpeditionActors : uint32
     {
         NPC_BRANN            = 106691,
-        NPC_KHADGAR          = 101427,
+        NPC_KHADGAR          = 107771,
         NPC_CARETAKER        = 106685,
         NPC_UNKNOWN_VOICE    = 108135,
         NPC_SARONITE_VAPORS  = 109450,
