@@ -141,10 +141,13 @@ struct DynamicTreeIntersectionCallback
 {
     DynamicTreeIntersectionCallback(PhaseShift const& phaseShift) : _didHit(false), _phaseShift(phaseShift) { }
 
-    bool operator()(G3D::Ray const& r, GameObjectModel const& obj, float& distance)
+    bool operator()(G3D::Ray const& r, GameObjectModel const& obj, float& distance, bool stopAtFirst)
     {
-        _didHit = obj.intersectRay(r, distance, true, _phaseShift, VMAP::ModelIgnoreFlags::Nothing);
-        return _didHit;
+        if (!obj.intersectRay(r, distance, stopAtFirst, _phaseShift, VMAP::ModelIgnoreFlags::Nothing))
+            return false;
+
+        _didHit = true;
+        return true;
     }
 
     bool didHit() const { return _didHit; }

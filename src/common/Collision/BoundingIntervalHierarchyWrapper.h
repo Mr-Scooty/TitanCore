@@ -38,12 +38,12 @@ class BIHWrap
         MDLCallback(RayCallback& callback, const T* const* objects_array, uint32 objects_size ) : objects(objects_array), _callback(callback), objects_size(objects_size) { }
 
         /// Intersect ray
-        bool operator() (const G3D::Ray& ray, uint32 idx, float& maxDist, bool /*stopAtFirst*/)
+        bool operator() (const G3D::Ray& ray, uint32 idx, float& maxDist, bool stopAtFirst)
         {
             if (idx >= objects_size)
                 return false;
             if (const T* obj = objects[idx])
-                return _callback(ray, *obj, maxDist/*, stopAtFirst*/);
+                return _callback(ray, *obj, maxDist, stopAtFirst);
             return false;
         }
 
@@ -100,11 +100,11 @@ public:
     }
 
     template<typename RayCallback>
-    void intersectRay(const G3D::Ray& ray, RayCallback& intersectCallback, float& maxDist)
+    void intersectRay(const G3D::Ray& ray, RayCallback& intersectCallback, float& maxDist, bool stopAtFirst = true)
     {
         balance();
         MDLCallback<RayCallback> temp_cb(intersectCallback, m_objects.getCArray(), m_objects.size());
-        m_tree.intersectRay(ray, temp_cb, maxDist, true);
+        m_tree.intersectRay(ray, temp_cb, maxDist, stopAtFirst);
     }
 
     template<typename IsectCallback>

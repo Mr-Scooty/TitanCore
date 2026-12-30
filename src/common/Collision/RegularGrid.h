@@ -205,7 +205,9 @@ public:
         if (!cell.isValid())
             return;
         if (Node* node = nodes[cell.x][cell.y])
-            node->intersectRay(ray, intersectCallback, max_dist);
+            // A vertical height query needs the nearest surface, even on
+            // models with multiple decks or overlapping gameobjects.
+            node->intersectRay(ray, intersectCallback, max_dist, false);
     }
 };
 
