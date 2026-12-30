@@ -16707,13 +16707,19 @@ void Player::KilledMonsterCredit(uint32 entry, ObjectGuid guid /*= ObjectGuid::E
 
         // just if !ingroup || !noraidgroup || raidgroup
         QuestStatusData& q_status = m_QuestStatus[questid];
-        if (q_status.Status == QUEST_STATUS_INCOMPLETE && (!GetGroup() || !GetGroup()->isRaidGroup() || qInfo->IsAllowedInRaid(GetMap()->GetDifficultyID())))
+        if ((q_status.Status == QUEST_STATUS_INCOMPLETE || q_status.Status == QUEST_STATUS_COMPLETE) &&
+            (!GetGroup() || !GetGroup()->isRaidGroup() || qInfo->IsAllowedInRaid(GetMap()->GetDifficultyID())))
         {
             if (qInfo->HasSpecialFlag(QUEST_SPECIAL_FLAGS_KILL) /*&& !qInfo->HasSpecialFlag(QUEST_SPECIAL_FLAGS_CAST)*/)
             {
                 for (QuestObjective const& obj : qInfo->GetObjectives())
                 {
                     if (obj.Type != QUEST_OBJECTIVE_MONSTER)
+                        continue;
+
+                    // Travel objectives can be optional even on a quest
+                    // that is ready to turn in as soon as it is accepted.
+                    if (q_status.Status == QUEST_STATUS_COMPLETE && !(obj.Flags & QUEST_OBJECTIVE_FLAG_OPTIONAL))
                         continue;
 
                     uint32 reqkill = obj.ObjectID;
@@ -16728,7 +16734,7 @@ void Player::KilledMonsterCredit(uint32 entry, ObjectGuid guid /*= ObjectGuid::E
                             SendQuestUpdateAddCredit(qInfo, guid, obj, curKillCount + addKillCount);
                         }
 
-                        if (CanCompleteQuest(questid))
+                        if (q_status.Status == QUEST_STATUS_INCOMPLETE && CanCompleteQuest(questid))
                             CompleteQuest(questid);
 
                         // same objective target can be in many active quests, but not in 2 objectives for single quest (code optimization).
