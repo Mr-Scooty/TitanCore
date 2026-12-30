@@ -83,6 +83,9 @@ WITH actors (map_id, phase_id, entry, qty, script) AS
     UNION ALL SELECT 1460, 0, 90525, 8, 'npc_broken_shore_demon'
     UNION ALL SELECT 1460, 0, 101667, 8, 'npc_broken_shore_shielded_anchor'
     UNION ALL SELECT 1460, 0, 100959, 11, 'npc_broken_shore_cannon'
+    UNION ALL SELECT 1460, 0, 102697, 1, 'npc_broken_shore_demon'
+    UNION ALL SELECT 1460, 0, 102698, 1, 'npc_broken_shore_demon'
+    UNION ALL SELECT 1460, 0, 102699, 1, 'npc_broken_shore_demon'
     UNION ALL SELECT 1460, 0, 91951, 1, ''
     UNION ALL SELECT 1460, 0, 90708, 1, 'npc_broken_shore_horde'
     UNION ALL SELECT 1460, 0, 90709, 1, 'npc_broken_shore_horde'
@@ -152,6 +155,11 @@ WITH objects (map_id, phase_id, entry, qty, script) AS
     UNION ALL SELECT 1460, 0, 248819, 2, 'go_broken_shore_cage'
     UNION ALL SELECT 1460, 0, 240214, 3, ''
     UNION ALL SELECT 1460, 0, 240215, 1, 'go_broken_shore_ashes'
+    UNION ALL SELECT 1460, 0, 241523, 9, ''
+    UNION ALL SELECT 1460, 0, 241535, 3, ''
+    UNION ALL SELECT 1460, 0, 241536, 4, ''
+    UNION ALL SELECT 1460, 0, 241537, 6, ''
+    UNION ALL SELECT 1460, 0, 241538, 8, ''
     UNION ALL SELECT 0, 7053, 246274, 1, ''
     UNION ALL SELECT 0, 5553, 246706, 1, 'go_stormwind_legion_portal'
     UNION ALL SELECT 0, 5555, 246707, 1, 'go_stormwind_legion_portal'
@@ -169,6 +177,26 @@ WHERE o.qty <> (
     SELECT COUNT(*) FROM gameobject g JOIN gameobject_template t ON t.entry = g.id
     WHERE g.map = o.map_id AND g.PhaseId = o.phase_id AND g.id = o.entry AND t.ScriptName = o.script
 );
+
+-- A full clear of the Black City must fill tree 42770 without respawns.
+-- The spire vehicles each carry three crystals. The scripted rescue
+-- near the entrance and the four gateway anchors belong to earlier events.
+WITH city (points) AS
+(
+    SELECT CASE
+        WHEN c.id IN (90506,90525,91970,94191,102696,102702,102706) THEN 1
+        WHEN c.id IN (94189,97510,101667,110616,110617) THEN 2
+        WHEN c.id = 109494 THEN 3
+        WHEN c.id IN (94190,100621,102701,110615) THEN 5
+        WHEN c.id IN (91967,102697,102698,102699,102703,102704,102705,110614) THEN 10
+        ELSE 0 END
+    FROM creature c
+    WHERE c.map = 1460 AND c.position_x BETWEEN 900 AND 1400 AND c.position_y BETWEEN 2100 AND 2380
+    UNION ALL
+    SELECT 2 FROM gameobject WHERE map = 1460 AND id = 240535
+)
+SELECT 'Black City progress' AS problem, SUM(points) AS total
+FROM city HAVING COALESCE(SUM(points), 0) < 300;
 
 -- Only the first two groups need to die. The next five introduce the
 -- Legion commanders and the eighth attacks the Horde on the ridge.

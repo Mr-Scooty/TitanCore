@@ -121,7 +121,9 @@ namespace BrokenShore
         NPC_SOULBOUND_DESTRUCTOR = 97510,
         NPC_MOTHER_VIRILA        = 100621,
         NPC_FELSLAG_IMP          = 102696,
+        NPC_BAELINAR             = 102697,
         NPC_ANOSTRONOTH          = 102698,
+        NPC_VARUDIS              = 102699,
         NPC_CITY_PAINBRINGER     = 102701,
         NPC_WRATHGUARD_DREADBLADE = 102702,
         NPC_FEL_LORD_DUKAZ       = 102703,
@@ -166,7 +168,7 @@ namespace BrokenShore
     {
         DATA_CLIFF_ARRIVAL = 10,
         DATA_CITY_ARRIVAL,
-        DATA_CITY_OBJECTIVE,
+        DATA_PRISONER_RESCUED,
         DATA_RESCUED,
         DATA_DEMON_SLAIN,
         DATA_EXTRACT_SURVIVORS

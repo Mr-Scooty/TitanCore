@@ -377,10 +377,17 @@ public:
             // is not proof of a kill (e.g. while a vehicle is being installed).
             TempSummon* crystal = unit->ToTempSummon();
             Creature* anchor = crystal ? crystal->GetSummonerCreatureBase() : nullptr;
-            if (!anchor || anchor->GetEntry() != NPC_ANCHOR_VEHICLE || ++_crystals[anchor->GetGUID()] != 3)
+            if (!anchor || anchor->GetEntry() != NPC_ANCHOR_VEHICLE)
                 return;
 
             bool siegeCannon = Step() == RAZE_THE_BLACK_CITY;
+            // In the city each crystal counts. The beach requires a whole spire.
+            if (siegeCannon)
+                Credit(CITY_ONE);
+
+            if (++_crystals[anchor->GetGUID()] != 3)
+                return;
+
             if (GameObject* spire = anchor->FindNearestGameObject(siegeCannon ? GO_SIEGE_CANNON : GO_SPIRE_OF_WOE, 10.0f))
             {
                 spire->SetGoState(GO_STATE_ACTIVE);
@@ -389,10 +396,7 @@ public:
             }
             anchor->DespawnOrUnsummon(1000);
             if (siegeCannon)
-            {
-                Credit(CITY_TEN);
                 return;
-            }
 
             switch (++_spires)
             {
@@ -672,10 +676,10 @@ public:
 
         void SetData(uint32 type, uint32 value) override
         {
-            if (type == DATA_CITY_OBJECTIVE)
+            if (type == DATA_PRISONER_RESCUED)
             {
-                if (Step() == RAZE_THE_BLACK_CITY && (value == CITY_TWO || value == CITY_TEN))
-                    Credit(value);
+                if (Step() == RAZE_THE_BLACK_CITY)
+                    Credit(CITY_TWO);
             }
             else if (type == DATA_EXTRACT_SURVIVORS && Step() == STOP_GULDAN && _confronted)
             {
@@ -706,8 +710,8 @@ public:
 
         void RazeCity(Unit* unit)
         {
-            // CriteriaTree 42770 sums the four counters with their client
-            // weights. Kills, vehicles and freed prisoners all feed that tree.
+            // CriteriaTreeXEffect links the targets to the four weighted
+            // children of tree 42770 (42771, 49627, 49628 and 49629).
             switch (unit->GetEntry())
             {
                 case NPC_ANCHORING_CRYSTAL:
@@ -722,34 +726,37 @@ public:
                             portal->UpdateObjectVisibility();
                             break;
                         }
-                    Credit(CITY_TEN);
+                    Credit(CITY_TWO);
                     break;
-                case NPC_UNATTENDED_CANNON:
                 case NPC_FELGUARD_INVADER:
                 case NPC_FELFIRE_IMP:
                 case NPC_WRATHGUARD_DREADBLADE:
                 case NPC_BURNING_TERRORHOUND:
-                    Credit(CITY_ONE);
-                    break;
-                case NPC_ENSLAVED_DAWNBRINGER:
                 case NPC_FELSLAG_IMP:
                 case NPC_GRINNING_SHADOWSTALKER:
-                case NPC_LIVING_FELBLAZE:
                 case NPC_EREDAR_CHAOS_GUARD:
+                    Credit(CITY_ONE);
+                    break;
+                case NPC_LIVING_FELBLAZE:
+                case NPC_DARK_WORSHIPPER:
+                case NPC_SHADOWSWORN_HARBINGER:
+                case NPC_SOULBOUND_DESTRUCTOR:
+                    Credit(CITY_TWO);
+                    break;
+                case NPC_ENSLAVED_DAWNBRINGER:
+                case NPC_CITY_PAINBRINGER:
+                case NPC_MOTHER_VIRILA:
+                case NPC_BURNING_SENTRY:
                     Credit(CITY_FIVE);
                     break;
+                case NPC_BAELINAR:
                 case NPC_ANOSTRONOTH:
-                case NPC_CITY_PAINBRINGER:
+                case NPC_VARUDIS:
                 case NPC_MALIFICUS:
                 case NPC_FEL_LORD_ZARNOZ:
                 case NPC_FEL_LORD_RAKAZ:
-                case NPC_MOTHER_VIRILA:
-                case NPC_DARK_WORSHIPPER:
                 case NPC_FEL_LORD_DUKAZ:
                 case NPC_INFERNAL_SIEGEBREAKER:
-                case NPC_BURNING_SENTRY:
-                case NPC_SHADOWSWORN_HARBINGER:
-                case NPC_SOULBOUND_DESTRUCTOR:
                     Credit(CITY_TEN);
                     break;
                 default:

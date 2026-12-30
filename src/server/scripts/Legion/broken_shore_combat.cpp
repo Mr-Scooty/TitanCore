@@ -277,7 +277,9 @@ struct npc_broken_shore_demon : public ScriptedAI
                 case NPC_MOTHER_VIRILA:
                     DoCastSelf(SPELL_FEL_RAIN);
                     break;
+                case NPC_BAELINAR:
                 case NPC_ANOSTRONOTH:
+                case NPC_VARUDIS:
                 case NPC_MALIFICUS:
                     DoCastAOE(_rotation % 3 == 0 ? SPELL_SLUMBER_FOG : _rotation % 3 == 1 ? SPELL_SHADOW_VOLLEY : SPELL_CARRION_SWARM);
                     break;

@@ -150,7 +150,7 @@ private:
                 // The two wounded scouts on Varian's path are part of the
                 // introduction. Only the prison camp counts toward the bar.
                 if (go->GetEntry() == GO_LEGION_CAGE)
-                    script->SetData(DATA_CITY_OBJECTIVE, CITY_TEN);
+                    script->SetData(DATA_PRISONER_RESCUED, 1);
                 break;
             }
     }
@@ -167,19 +167,9 @@ struct npc_broken_shore_cannon : public NullCreatureAI
         if (!apply || !rider->IsPlayer())
             return;
 
-        InstanceScript* script = me->GetInstanceScript();
-        if (script && script->GetData(DATA_STORY_STEP) == RAZE_THE_BLACK_CITY && !_used)
-        {
-            _used = true;
-            script->SetData(DATA_CITY_OBJECTIVE, CITY_TWO);
-        }
-
         if (!me->HasAura(SPELL_FEL_FURNACE))
             me->CastSpell(me, SPELL_FEL_FURNACE, true);
     }
-
-private:
-    bool _used = false;
 };
 
 // The ashes use personal treasure 67299. Do not despawn the chest or
