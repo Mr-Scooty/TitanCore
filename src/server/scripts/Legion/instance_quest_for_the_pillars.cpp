@@ -15,7 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "legion_scenario.h"
+#include "karazhan_library.h"
 #include "Creature.h"
 #include "GameObject.h"
 #include "GameObjectAI.h"
@@ -25,6 +25,7 @@
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "TemporarySummon.h"
+#include <optional>
 
 using namespace LegionIntro;
 
@@ -37,12 +38,7 @@ namespace
         STEP_MEDIVHS_DEFENSES   = 2812,
         STEP_NOT_ALONE          = 2056,
         STEP_BREAKING_IN        = 2054,
-        STEP_WISPED_AWAY        = 2082,
-        STEP_BOOKKEEPING        = 2083,
-        STEP_SUBDUE_GUARDIANS   = 2065,
-        STEP_DEFEND_KARAZHAN    = 2081,
-        STEP_KNOWLEDGE_IS_KEY   = 2824,
-        STEP_WORDS_OF_THE_WISE  = 2087
+        STEP_WISPED_AWAY        = 2082
     };
 
     enum KarazhanCriteria : uint32
@@ -158,6 +154,7 @@ namespace
         { NPC_ARCANE_PROTECTOR, NPC_ARCANE_PROTECTOR },
         { NPC_THARZUL, NPC_THARZUL },
         { NPC_BALCONY_PROTECTOR, NPC_BALCONY_PROTECTOR },
+        { NPC_LIBRARY_KHADGAR, NPC_LIBRARY_KHADGAR },
         { 0, 0 }
     };
 
@@ -246,6 +243,7 @@ public:
                 case NPC_VISION_MEDIVH:
                 case NPC_ECHO_OF_MEDIVH:
                 case NPC_THARZUL:
+                case NPC_LIBRARY_KHADGAR:
                     creature->setActive(true);
                     creature->SetReactState(REACT_PASSIVE);
                     creature->SetVisible(false);
@@ -274,6 +272,12 @@ public:
 
         void SetGuidData(uint32 type, ObjectGuid guid) override
         {
+            if (_library)
+            {
+                _library->SetGuidData(type, guid);
+                return;
+            }
+
             Player* player = ObjectAccessor::GetPlayer(instance, guid);
             if (!HasMission(player))
                 return;
@@ -315,7 +319,9 @@ public:
 
         void OnUnitDeath(Unit* unit) override
         {
-            if (Step() == STEP_MEDIVHS_DEFENSES && unit->GetGUID() == GetGuidData(NPC_ARCANE_PROTECTOR))
+            if (_library)
+                _library->OnDeath(unit);
+            else if (Step() == STEP_MEDIVHS_DEFENSES && unit->GetGUID() == GetGuidData(NPC_ARCANE_PROTECTOR))
             {
                 _events.CancelEvent(EVENT_CHECK_PROTECTOR);
                 Credit(CRITERIA_DISABLE_PROTECTOR);
@@ -355,8 +361,12 @@ public:
                 player->IsWithinDist3d(&Library, 12.0f))
             {
                 Credit(eventId, player);
+                if (Step() != STEP_BOOKKEEPING)
+                    return;
+
                 _checkpoint = 5667;
                 instance->GetInstanceScenario()->SetCheckpoint(_checkpoint);
+                _library.emplace(*this).Enter();
             }
         }
 
@@ -381,6 +391,12 @@ public:
         void Update(uint32 diff) override
         {
             Player* player = Participant();
+            if (_library)
+            {
+                _library->Update(diff, player);
+                return;
+            }
+
             if (!HasMission(player))
                 return;
 
@@ -691,6 +707,7 @@ public:
         }
 
     private:
+        std::optional<KarazhanLibrary> _library;
         EventMap _events;
         ObjectGuid _leftMark;
         ObjectGuid _rightMark;
