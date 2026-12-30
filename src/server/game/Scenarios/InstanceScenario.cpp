@@ -18,6 +18,7 @@
 #include "InstanceScenario.h"
 #include "DatabaseEnv.h"
 #include "DB2Stores.h"
+#include "Group.h"
 #include "InstanceSaveMgr.h"
 #include "Log.h"
 #include "Map.h"
@@ -33,6 +34,40 @@ InstanceScenario::InstanceScenario(Map const* map, ScenarioData const* scenarioD
     for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
         if (Player* player = itr->GetSource()->ToPlayer())
             SendScenarioState(player);
+}
+
+void InstanceScenario::OpenMatchmaking(Player const* firstPlayer, uint32 capacity, uint32 duration)
+{
+    if (_map->GetEntry()->InstanceType != MAP_SCENARIO || _sharedCapacity || !firstPlayer || !capacity || !duration)
+        return;
+
+    _sharedCapacity = std::min(capacity, _map->ToInstanceMap()->GetMaxPlayers());
+    _team = firstPlayer->GetTeam();
+    _joinTimer = duration;
+}
+
+bool InstanceScenario::CanJoin(Player const* player) const
+{
+    if (!_joinTimer || player->GetTeam() != _team || GetStep() != GetFirstStep())
+        return false;
+
+    uint32 partySize = player->GetGroup() ? player->GetGroup()->GetMembersCount() : 1;
+    return _map->GetPlayersCountExceptGMs() + partySize <= _sharedCapacity;
+}
+
+void InstanceScenario::Update(uint32 diff)
+{
+    _joinTimer = diff < _joinTimer ? _joinTimer - diff : 0;
+}
+
+WorldSafeLocsEntry const* InstanceScenario::GetCheckpoint() const
+{
+    if (_checkpoint)
+        if (WorldSafeLocsEntry const* location = sWorldSafeLocsStore.LookupEntry(_checkpoint))
+            if (location->MapID == _map->GetId())
+                return location;
+
+    return nullptr;
 }
 
 void InstanceScenario::SaveToDB()

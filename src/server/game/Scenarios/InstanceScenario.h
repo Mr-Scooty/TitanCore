@@ -21,8 +21,7 @@
 #include "Scenario.h"
 
 class Map;
-
-typedef std::unordered_map<uint8, CriteriaProgressMap> StepCriteriaProgressMap;
+struct WorldSafeLocsEntry;
 
 class TC_GAME_API InstanceScenario : public Scenario
 {
@@ -32,13 +31,29 @@ class TC_GAME_API InstanceScenario : public Scenario
         void SaveToDB();
         void LoadInstanceData(uint32 instanceId);
 
+        // The opening scene can admit more parties. Closing that window
+        // must not invalidate the parties already inside.
+        void OpenMatchmaking(Player const* firstPlayer, uint32 capacity, uint32 duration);
+        bool CanJoin(Player const* player) const;
+        uint32 GetSharedCapacity() const { return _sharedCapacity; }
+        void Update(uint32 diff) override;
+
+        // Scenarios with a moving front line can opt into a stage-specific
+        // WorldSafeLocs entry on release. Other maps keep normal graveyards.
+        void SetCheckpoint(uint32 safeLocId) { _checkpoint = safeLocId; }
+        WorldSafeLocsEntry const* GetCheckpoint() const;
+
     protected:
         std::string GetOwnerInfo() const override;
         void SendPacket(WorldPacket const* data) const override;
 
         Map const* _map;
-        ScenarioData const* _data;
-        StepCriteriaProgressMap _stepCriteriaProgress;
+
+    private:
+        uint32 _sharedCapacity = 0;
+        uint32 _team = 0;
+        uint32 _joinTimer = 0;
+        uint32 _checkpoint = 0;
 };
 
 #endif // InstanceScenario_h__

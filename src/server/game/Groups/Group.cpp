@@ -766,6 +766,16 @@ void Group::ConvertLeaderInstancesToGroup(Player* player, Group* group, bool swi
     {
         for (auto itr = difficultyItr->second.begin(); itr != difficultyItr->second.end();)
         {
+            // Keep the leader's solo scenario checkpoint on the character.
+            InstanceSave* save = itr->second.save;
+            if (save->GetMapEntry()->InstanceType == MAP_SCENARIO)
+                if (MapDifficultyEntry const* difficulty = sDB2Manager.GetMapDifficultyData(save->GetMapId(), save->GetDifficultyID()))
+                    if (difficulty->MaxPlayers == 1)
+                    {
+                        ++itr;
+                        continue;
+                    }
+
             if (!switchLeader || !group->GetBoundInstance(itr->second.save->GetDifficultyID(), itr->first))
                 if (itr->second.extendState) // not expired
                     group->BindToInstance(itr->second.save, itr->second.perm, false);

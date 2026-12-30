@@ -3413,7 +3413,8 @@ bool InstanceMap::AddPlayerToMap(Player* player, bool initPlayer /*= true*/)
         // Dungeon only code
         if (IsDungeon())
         {
-            Group* group = player->GetGroup();
+            // A one-player scenario binds the character, even when questing in a party.
+            Group* group = GetEntry()->InstanceType == MAP_SCENARIO && GetMaxPlayers() == 1 ? nullptr : player->GetGroup();
 
             // increase current instances (hourly limit)
             if (!group || !group->isLFGGroup())
@@ -3823,6 +3824,9 @@ bool InstanceMap::HasPermBoundPlayers() const
 
 uint32 InstanceMap::GetMaxPlayers() const
 {
+    if (i_scenario && i_scenario->GetSharedCapacity())
+        return i_scenario->GetSharedCapacity();
+
     MapDifficultyEntry const* mapDiff = GetMapDifficulty();
     if (mapDiff && mapDiff->MaxPlayers)
         return mapDiff->MaxPlayers;

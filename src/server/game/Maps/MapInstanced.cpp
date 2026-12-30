@@ -22,6 +22,7 @@
 #include "GarrisonMap.h"
 #include "Group.h"
 #include "InstanceSaveMgr.h"
+#include "InstanceScenario.h"
 #include "Log.h"
 #include "MapManager.h"
 #include "MMapFactory.h"
@@ -183,6 +184,17 @@ Map* MapInstanced::CreateInstanceForPlayer(const uint32 mapId, Player* player, u
         }
         else
         {
+            // A saved run or party binding takes precedence. Only scenarios
+            // opened explicitly by their instance script can match new parties.
+            if (GetEntry()->InstanceType == MAP_SCENARIO && !player->IsGameMaster())
+            {
+                std::lock_guard<std::mutex> lock(_mapLock);
+                for (auto const& instance : m_InstancedMaps)
+                    if (InstanceScenario const* scenario = instance.second->ToInstanceMap()->GetInstanceScenario())
+                        if (scenario->CanJoin(player))
+                            return instance.second;
+            }
+
             // if no instanceId via group members or instance saves is found
             // the instance will be created for the first time
             newInstanceId = sMapMgr->GenerateInstanceId();

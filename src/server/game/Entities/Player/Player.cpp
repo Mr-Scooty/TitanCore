@@ -66,6 +66,7 @@
 #include "GuildMgr.h"
 #include "InstancePackets.h"
 #include "InstanceSaveMgr.h"
+#include "InstanceScenario.h"
 #include "InstanceScript.h"
 #include "ItemPackets.h"
 #include "KillRewarder.h"
@@ -4645,6 +4646,23 @@ uint32 Player::DurabilityRepair(uint16 pos, bool cost, float discountMod, bool g
 void Player::RepopAtGraveyard()
 {
     // note: this can be called also when the player is alive
+
+    if (InstanceMap* map = GetMap()->ToInstanceMap())
+    {
+        InstanceScenario const* scenario = map->GetInstanceScenario();
+        if (WorldSafeLocsEntry const* checkpoint = scenario ? scenario->GetCheckpoint() : nullptr)
+        {
+            if (isDead())
+            {
+                ResurrectPlayer(1.0f);
+                SpawnCorpseBones();
+            }
+            m_deathTimer = 0;
+            RemoveFlag(PLAYER_FLAGS, PLAYER_FLAGS_IS_OUT_OF_BOUNDS);
+            TeleportTo(GetMapId(), checkpoint->Loc.X, checkpoint->Loc.Y, checkpoint->Loc.Z, checkpoint->Facing * float(M_PI) / 180.0f);
+            return;
+        }
+    }
     // for example from WorldSession::HandleMovementOpcodes
 
     AreaTableEntry const* zone = sAreaTableStore.LookupEntry(GetAreaId());
@@ -19869,7 +19887,10 @@ bool Player::CheckInstanceValidity(bool /*isLogin*/)
         if (!GetGroup() || !GetGroup()->isRaidGroup())
             return false;
 
-    if (Group* group = GetGroup())
+    InstanceMap* instance = map->ToInstanceMap();
+    bool soloScenario = map->GetEntry()->InstanceType == MAP_SCENARIO && instance->GetMaxPlayers() == 1;
+    bool sharedScenario = instance->GetInstanceScenario() && instance->GetInstanceScenario()->GetSharedCapacity();
+    if (Group* group = GetGroup(); group && !soloScenario)
     {
         // check if player's group is bound to this instance
         InstanceGroupBind* bind = group->GetBoundInstance(map->GetDifficultyID(), map->GetId());
@@ -19877,7 +19898,7 @@ bool Player::CheckInstanceValidity(bool /*isLogin*/)
             return false;
 
         Map::PlayerList const& players = map->GetPlayers();
-        if (!players.isEmpty())
+        if (!sharedScenario && !players.isEmpty())
             for (Map::PlayerList::const_iterator it = players.begin(); it != players.end(); ++it)
             {
                 if (Player* otherPlayer = it->GetSource())
@@ -19894,7 +19915,7 @@ bool Player::CheckInstanceValidity(bool /*isLogin*/)
     else
     {
         // instance is invalid if we are not grouped and there are other players
-        if (map->GetPlayersCountExceptGMs() > 1)
+        if (!sharedScenario && map->GetPlayersCountExceptGMs() > 1)
             return false;
 
         // check if the player is bound to this instance
