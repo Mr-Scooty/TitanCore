@@ -34,6 +34,12 @@ using namespace LegionIntro;
 
 namespace
 {
+    enum BridgeVisuals : uint32
+    {
+        SPELL_VISUAL_ICE_BRIDGE   = 60487,
+        SPELL_VISUAL_EARTH_BRIDGE = 60510
+    };
+
     enum StoryEvents : uint32
     {
         EVENT_APPROACH_BEACH     = 44127, // TaxiPath 5698, node 9
@@ -252,6 +258,18 @@ public:
         explicit instance_broken_shore_InstanceMapScript(InstanceMap* map) : StoryScenario(map)
         {
             LoadObjectData(Actors, Objects);
+        }
+
+        void OnGameObjectCreate(GameObject* object) override
+        {
+            StoryScenario::OnGameObjectCreate(object);
+
+            // Both bridges use the same invisible collision model. The client
+            // builds the surface from the spell visual on the game object.
+            if (object->GetEntry() == GO_ICE_BRIDGE)
+                object->SetUInt32Value(GAMEOBJECT_SPELL_VISUAL_ID, SPELL_VISUAL_ICE_BRIDGE);
+            else if (object->GetEntry() == GO_HORDE_BRIDGE)
+                object->SetUInt32Value(GAMEOBJECT_SPELL_VISUAL_ID, SPELL_VISUAL_EARTH_BRIDGE);
         }
 
         void OnCreatureCreate(Creature* creature) override
