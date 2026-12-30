@@ -2548,6 +2548,14 @@ void SpellMgr::LoadSpellInfoCorrections()
         spellInfo->Speed = 0.0f;
     });
 
+    // Felblaze Eruption is triggered at the impact of 225170 on the far
+    // bank. Its self-only range prevents both the hit and the elemental
+    // summon. Use the same range as the paired Burning Sentry (225171).
+    ApplySpellFix({ 225169 }, [](SpellInfo* spellInfo)
+    {
+        spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(245);
+    });
+
     // Zen Pulse damages enemies around the selected ally. Target 132 is
     // unsupported in this client build's target table.
     ApplySpellFix({ 124081 }, [](SpellInfo* spellInfo)
