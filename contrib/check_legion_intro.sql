@@ -197,7 +197,13 @@ UNION ALL SELECT 'Stormwind dock staff' WHERE (
 UNION ALL SELECT 'Harbor weather' WHERE (
     SELECT COUNT(DISTINCT quest_start) FROM spell_area WHERE spell = 214608 AND area = 4411
         AND (quest_start, quest_start_status, quest_end, quest_end_status) IN
-            ((40519,10,0,11),(42782,74,42740,9),(43806,8,0,11)) AND flags & 3 = 3
+            ((40519,74,42782,1),(42782,74,42740,9),(43806,8,0,11)) AND flags & 3 = 3
+) <> 3
+UNION ALL SELECT 'Harbor weather after skipping' WHERE (
+    SELECT COUNT(DISTINCT ConditionValue1) FROM conditions
+    WHERE SourceTypeOrReferenceId = 17 AND SourceEntry = 214608 AND NegativeCondition = 1
+        AND (ConditionTypeOrReference, ConditionValue1, ConditionValue2) IN
+            ((8,44659,0),(47,44663,74),(47,43806,66))
 ) <> 3;
 
 -- Missing WMO flags can crash a client that tries to load a ship or bridge.
