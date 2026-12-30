@@ -69,6 +69,7 @@ namespace BrokenShore
         SPELL_PORTAL_DESPAWN     = 183842,
         SPELL_SUMMON_ICE         = 220571,
         SPELL_FEL_CHAINS         = 186589,
+        SPELL_GAZE_OF_SARGERAS   = 181559,
         SPELL_BROKEN_SHORE_END   = 208513,
         SPELL_RETURN_TO_SKYFIRE  = 208514
     };

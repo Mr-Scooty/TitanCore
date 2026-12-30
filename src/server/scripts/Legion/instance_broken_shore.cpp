@@ -868,14 +868,25 @@ public:
             _story.ScheduleEvent(EVENT_READY_TO_FIGHT, 13000);
         }
 
-        void ConfrontGuldan(Player* player)
+        void UpdateTomb(Player* player)
         {
-            if (_confronted || !_atTomb || !player->IsAlive() || !OnMission(player) ||
-                !player->IsWithinDist3d(1612.04f, 1706.06f, 77.56f, 48.0f))
+            if (!player->IsAlive() || !OnMission(player))
                 return;
 
             if (Creature* guldan = GetCreature(NPC_GULDAN))
             {
+                // The portal remains lethal during both waves. Keep the
+                // boundary inside the nearest attacker spawn (16.6 yards).
+                if (player->IsInDist(guldan, 15.0f))
+                {
+                    player->CastSpell(player, SPELL_GAZE_OF_SARGERAS, true);
+                    guldan->Whisper(123033, player, true);
+                    return;
+                }
+
+                if (_confronted || !player->IsWithinDist3d(1612.04f, 1706.06f, 77.56f, 48.0f))
+                    return;
+
                 _confronted = true;
                 for (uint32 entry : { NPC_VARIAN, NPC_JAINA, NPC_GENN, NPC_MEKKATORQUE })
                     if (Creature* leader = GetCreature(entry))
@@ -1068,8 +1079,8 @@ public:
                     });
                     break;
                 case STOP_GULDAN:
-                    if (!_confronted && _atTomb)
-                        ForParticipants([this](Player* player) { ConfrontGuldan(player); });
+                    if (_atTomb)
+                        ForParticipants([this](Player* player) { UpdateTomb(player); });
                     break;
                 default:
                     break;
