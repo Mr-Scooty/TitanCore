@@ -19322,7 +19322,8 @@ void Player::_LoadQuestStatusObjectives(PreparedQueryResult result)
                     else if (data)
                         SetQuestSlotState(slot, 256 << objectiveIndex);
                 }
-                else
+                // Older saves contain zeroes in unused slots between objectives.
+                else if (objectiveIndex >= questStatusData.ObjectiveData.size() || fields[2].GetInt32())
                     TC_LOG_ERROR("entities.player", "Player::_LoadQuestStatusObjectives: Player '%s' (%s) has quest %d out of range objective index %u.", GetName().c_str(), GetGUID().ToString().c_str(), questID, objectiveIndex);
             }
             else
@@ -20859,14 +20860,21 @@ void Player::_SaveQuestStatus(SQLTransaction& trans)
                 stmt->setUInt32(3, uint32(qData.Timer / IN_MILLISECONDS+ sWorld->GetGameTime()));
                 trans->Append(stmt);
 
-                // Save objectives
-                for (uint32 i = 0; i < qData.ObjectiveData.size(); ++i)
+                // Storage indices can be sparse and some objectives have no counter.
+                Quest const* quest = sObjectMgr->GetQuestTemplate(statusItr->first);
+                if (!quest)
+                    continue;
+
+                for (QuestObjective const& objective : quest->GetObjectives())
                 {
+                    if (objective.StorageIndex < 0 || uint32(objective.StorageIndex) >= qData.ObjectiveData.size())
+                        continue;
+
                     stmt = CharacterDatabase.GetPreparedStatement(CHAR_REP_CHAR_QUESTSTATUS_OBJECTIVES);
                     stmt->setUInt64(0, GetGUID().GetCounter());
                     stmt->setUInt32(1, statusItr->first);
-                    stmt->setUInt8(2, i);
-                    stmt->setInt32(3, qData.ObjectiveData[i]);
+                    stmt->setUInt8(2, objective.StorageIndex);
+                    stmt->setInt32(3, qData.ObjectiveData[objective.StorageIndex]);
                     trans->Append(stmt);
                 }
             }
