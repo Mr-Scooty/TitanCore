@@ -43,6 +43,7 @@ namespace
         SPELL_CHAOS_BOLT       = 211571,
         SPELL_ERUPTING_SLAM    = 183707,
         SPELL_FELFIRE_BOLT     = 180327,
+        SPELL_FEL_STOMP        = 213279,
         SPELL_FEL_IMMOLATION   = 218765,
         SPELL_SHADOW_TORRENT   = 183378,
         SPELL_SHADOW_REND      = 203109,
@@ -53,9 +54,11 @@ namespace
         SPELL_FEL_SLAGBLAST    = 181947,
         SPELL_IMMOLATING_BLAST = 203609,
         SPELL_ARCANE_BITE      = 182566,
+        SPELL_MANA_RAGE        = 204337,
         SPELL_SHADOW_BOLT      = 183345,
         SPELL_CORRUPTION       = 202833,
         SPELL_UNHOLY_FRENZY    = 202419,
+        SPELL_DEFILED_CONSECRATION = 202703,
         SPELL_SHADOWSTRIKE     = 202821,
         SPELL_BROKEN_MIND      = 219963,
         SPELL_THE_MAW_MUST_FEED = 215377,
@@ -268,6 +271,9 @@ struct npc_broken_shore_demon : public ScriptedAI
                 case NPC_FELFIRE_IMP:
                     DoCastVictim(SPELL_FELFIRE_BOLT);
                     break;
+                case NPC_FELGUARD_INVADER:
+                    DoCastAOE(SPELL_FEL_STOMP);
+                    break;
                 case NPC_INFERNAL_SIEGEBREAKER:
                     DoCastSelf(SPELL_FEL_IMMOLATION);
                     break;
@@ -287,6 +293,11 @@ struct npc_broken_shore_demon : public ScriptedAI
                     DoCastVictim(_rotation % 2 ? SPELL_IMMOLATING_BLAST : SPELL_FEL_SLAGBLAST);
                     break;
                 case NPC_GRINNING_SHADOWSTALKER:
+                    if (_rotation % 2)
+                        DoCastVictim(SPELL_ARCANE_BITE);
+                    else
+                        DoCastSelf(SPELL_MANA_RAGE);
+                    break;
                 case NPC_SHADOWSTALKER:
                     DoCastVictim(SPELL_ARCANE_BITE);
                     break;
@@ -297,7 +308,12 @@ struct npc_broken_shore_demon : public ScriptedAI
                     DoCastVictim(_rotation % 3 ? SPELL_SHADOW_BOLT : SPELL_CORRUPTION);
                     break;
                 case NPC_SHADOWSWORN_HARBINGER:
-                    DoCastSelf(_rotation % 2 ? SPELL_UNHOLY_FRENZY : SPELL_SHADOWSTRIKE);
+                    if (_rotation % 3 == 1)
+                        DoCastSelf(SPELL_DEFILED_CONSECRATION);
+                    else if (_rotation % 3 == 2)
+                        DoCastAOE(SPELL_SHADOWSTRIKE);
+                    else
+                        DoCastSelf(SPELL_UNHOLY_FRENZY);
                     break;
                 default:
                     break;

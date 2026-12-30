@@ -285,8 +285,18 @@ UNION ALL SELECT 'Flight to Stormwind Keep'
 WHERE NOT EXISTS (SELECT 1 FROM npc_spellclick_spells WHERE npc_entry = 100696 AND spell_id = 200569)
 UNION ALL SELECT 'Khadgar in the Citadel'
 WHERE NOT EXISTS (SELECT 1 FROM conversation_template WHERE Id = 1006 AND ScriptName = 'conversation_khadgar_stairs')
+UNION ALL SELECT 'Defiled Consecration'
+WHERE NOT EXISTS (
+    SELECT 1 FROM spell_areatrigger s JOIN areatrigger_template t ON t.Id = s.AreaTriggerId
+    JOIN areatrigger_template_actions a ON a.AreaTriggerId = t.Id
+    WHERE s.SpellMiscId = 5856 AND t.Id = 10560 AND t.Type = 0 AND t.Data0 = 8
+      AND a.ActionType = 0 AND a.ActionParam = 202704 AND a.TargetType = 2
+)
 UNION ALL SELECT 'Ulduar sentry'
-WHERE NOT EXISTS (SELECT 1 FROM areatrigger_template WHERE Id = 11286 AND ScriptName = 'at_ulduar_beaming_gaze')
+WHERE NOT EXISTS (
+    SELECT 1 FROM spell_areatrigger s JOIN areatrigger_template t ON t.Id = s.AreaTriggerId
+    WHERE s.SpellMiscId = 6734 AND t.Id = 11286 AND t.ScriptName = 'at_ulduar_beaming_gaze'
+)
 UNION ALL SELECT 'Karazhan entrance'
 WHERE NOT EXISTS (SELECT 1 FROM areatrigger_scripts WHERE entry = 4131 AND ScriptName = 'at_karazhan_hiding_in_the_stacks')
 UNION ALL SELECT 'Notable Antiquities of Ancient Azeroth'
