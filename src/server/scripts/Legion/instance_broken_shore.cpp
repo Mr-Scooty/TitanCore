@@ -432,11 +432,16 @@ public:
 
                 _boarding.insert(player->GetGUID());
             }
-            else if (player->GetPositionX() < 400.0f)
+            else if (WorldSafeLocsEntry const* checkpoint = scenario->GetCheckpoint())
             {
-                // A passenger may have disconnected on the way to the beach.
-                // The moving ship no longer exists once everyone has landed.
-                if (WorldSafeLocsEntry const* checkpoint = scenario->GetCheckpoint())
+                // The other players can pass a one-way scene while this
+                // character is offline. Only move players left behind it.
+                bool missedLanding = player->GetPositionX() < 400.0f;
+                bool missedCliff = (Step() == DESTROY_THE_PORTAL || Step() == RAZE_THE_BLACK_CITY) &&
+                    (!_cliffArrivals.count(player->GetGUID()) || player->GetPositionX() < 650.0f);
+                bool missedChasm = (Step() == KROSUS || Step() == STOP_GULDAN) &&
+                    (!_cityArrivals.count(player->GetGUID()) || player->GetPositionX() < 1300.0f);
+                if (missedLanding || missedCliff || missedChasm)
                     player->TeleportTo(MAP_BROKEN_SHORE, checkpoint->Loc.X, checkpoint->Loc.Y, checkpoint->Loc.Z,
                         checkpoint->Facing * float(M_PI) / 180.0f);
             }

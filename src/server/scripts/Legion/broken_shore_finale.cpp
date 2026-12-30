@@ -199,6 +199,16 @@ public:
 
     void OnLogin(Player* player, bool /*firstLogin*/) override
     {
+        // The other participants may have finished while this character
+        // was offline. An incomplete assault still needs a new boarding.
+        if (player->GetMapId() == MAP_BROKEN_SHORE && OnMission(player))
+            if (InstanceScenario* scenario = player->GetMap()->ToInstanceMap()->GetInstanceScenario())
+                if (scenario->IsComplete())
+                {
+                    player->TeleportTo(0, -8336.25f, 1376.66f, 9.12f, 3.14f);
+                    return;
+                }
+
         // A disconnect during the movie loses the client completion packet.
         Extract(player);
     }

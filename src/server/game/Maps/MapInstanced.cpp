@@ -168,8 +168,25 @@ Map* MapInstanced::CreateInstanceForPlayer(const uint32 mapId, Player* player, u
                 if (groupBind)
                 {
                     // solo saves should be reset when entering a group's instance
-                    player->UnbindInstance(GetId(), player->GetDifficultyID(GetEntry()));
+                    if (pSave)
+                        player->UnbindInstance(GetId(), pSave->GetDifficultyID());
                     pSave = groupBind->save;
+                }
+            }
+
+            // A player who left a matched run before the end can queue
+            // again while the completed instance is still loaded.
+            if (pSave && GetEntry()->InstanceType == MAP_SCENARIO && (!groupBind || !groupBind->perm))
+            {
+                Map* saved = FindInstanceMap(pSave->GetInstanceId());
+                InstanceScenario* scenario = saved ? saved->ToInstanceMap()->GetInstanceScenario() : nullptr;
+                if (scenario && scenario->GetSharedCapacity() && scenario->IsComplete())
+                {
+                    if (groupBind)
+                        group->UnbindInstance(GetId(), pSave->GetDifficultyID());
+                    else
+                        player->UnbindInstance(GetId(), pSave->GetDifficultyID());
+                    pSave = nullptr;
                 }
             }
         }
