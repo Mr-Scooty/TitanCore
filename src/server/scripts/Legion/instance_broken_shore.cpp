@@ -338,8 +338,7 @@ public:
             // Scale the encounter pool separately from TDB's per-level scaling.
             if (creature->getFaction() == FACTION_LEGION_INVADERS)
             {
-                uint32 players = std::min(instance->GetPlayersCountExceptGMs(), 20u);
-                float scale = 0.20f + 0.04f * std::max(players, 1u);
+                float scale = InvaderHealthScale(instance->GetPlayersCountExceptGMs());
                 creature->SetModifierValue(UNIT_MOD_HEALTH, TOTAL_PCT, creature->GetModifierValue(UNIT_MOD_HEALTH, TOTAL_PCT) * scale);
                 creature->UpdateMaxHealth();
                 creature->SetFullHealth();

@@ -20,9 +20,15 @@
 
 #include "legion_intro.h"
 #include "Player.h"
+#include <algorithm>
 
 namespace BrokenShore
 {
+    inline float InvaderHealthScale(uint32 players)
+    {
+        return 0.20f + 0.04f * std::max(1u, std::min(players, 20u));
+    }
+
     enum Steps : uint32
     {
         THE_BROKEN_SHORE    = 1504,

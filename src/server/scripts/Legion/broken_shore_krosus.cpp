@@ -59,6 +59,7 @@ namespace
     {
         POINT_BANK = 1,
         EVENT_EMERGE,
+        EVENT_SURFACE,
         EVENT_BREATH,
         EVENT_TIRION_FALLS,
         EVENT_FORDRING,
@@ -71,6 +72,8 @@ namespace
         EVENT_BEAM,
         EVENT_SUMMON
     };
+
+    uint16 constexpr ANIM_KIT_SUBMERGED = 1455;
 
     Position const AllianceEdge = { 1494.57f, 1780.34f, 36.87f, 1.60f };
     Position const HordeEdge = { 1455.05f, 1748.94f, 36.87f, 3.14f };
@@ -191,12 +194,14 @@ struct npc_broken_shore_krosus : public ScriptedAI
             return;
         }
 
+        // There are no Horde players in this instance. Their army must be
+        // able to finish both of its turns while the Alliance fights adds
+        // across the chasm. Match its damage to the encounter's health pool.
+        if (_quarter % 2 && attacker && attacker->getFaction() == FACTION_ALLIED_FORCES && !attacker->IsControlledByPlayer())
+            damage *= me->GetModifierValue(UNIT_MOD_HEALTH, TOTAL_PCT) / InvaderHealthScale(1);
+
         if (_quarter == 3)
-        {
-            if (attacker && !attacker->GetCharmerOrOwnerPlayerOrPlayerItself() && damage >= me->GetHealth())
-                damage = me->GetHealth() - 1;
             return;
-        }
 
         // A large hit must not skip a side change. Start the move on the
         // next tick, after the damage has been applied.
@@ -217,6 +222,7 @@ struct npc_broken_shore_krosus : public ScriptedAI
             return;
 
         me->RemoveAurasDueToSpell(SPELL_SUBMERGE);
+        me->SetAIAnimKitId(0);
         me->SetHomePosition(me->GetPosition());
         me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_NOT_SELECTABLE);
         me->SetReactState(REACT_AGGRESSIVE);
@@ -273,7 +279,10 @@ private:
         me->AttackStop();
         me->DeleteThreatList();
         if (_quarter)
+        {
+            me->SetAIAnimKitId(ANIM_KIT_SUBMERGED);
             DoCastSelf(SPELL_SUBMERGE, true);
+        }
         me->DoNotReacquireTarget();
         me->GetMotionMaster()->MovePoint(POINT_BANK, _quarter % 2 ? HordeEdge : AllianceEdge, false);
     }
@@ -293,9 +302,13 @@ private:
         switch (id)
         {
             case EVENT_EMERGE:
+                me->SetAIAnimKitId(ANIM_KIT_SUBMERGED);
                 me->SetVisible(true);
-                me->SetAIAnimKitId(1455);
                 DoCastSelf(SPELL_EMERGE, true);
+                _events.ScheduleEvent(EVENT_SURFACE, 2000);
+                break;
+            case EVENT_SURFACE:
+                me->SetAIAnimKitId(0);
                 break;
             case EVENT_BREATH:
                 if (Creature* guldan = script->GetCreature(NPC_GULDAN))
