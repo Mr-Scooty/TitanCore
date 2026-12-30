@@ -22,6 +22,7 @@
 #include "GameObject.h"
 #include "GameObjectAI.h"
 #include "Item.h"
+#include "Log.h"
 #include "Map.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
@@ -102,6 +103,35 @@ namespace
         map->LoadGrid(CityCenter.GetPositionX(), CityCenter.GetPositionY());
     }
 
+    bool PrepareLanding(Player* player)
+    {
+        Map* map = player->GetMap();
+        LoadCity(map);
+
+        // The portal is a same-map teleport. Normal visibility waits for
+        // the client's teleport acknowledgement, by which time the player
+        // can already be falling through Krasus' Landing. Send the city
+        // first and let the usual visibility pass handle the other objects.
+        CellCoord cell = Trinity::ComputeCellCoord(CityCenter.GetPositionX(), CityCenter.GetPositionY());
+        auto const& objects = map->GetGameObjectBySpawnIdStore();
+        for (ObjectGuid::LowType spawn : sObjectMgr->GetCellObjectGuids(map->GetId(), map->GetDifficultyID(), cell.GetId()).gameobjects)
+        {
+            auto itr = objects.find(spawn);
+            if (itr == objects.end() || itr->second->GetEntry() != GO_DALARAN || !itr->second->isSpawned())
+                continue;
+
+            GameObject* city = itr->second;
+            if (!player->HaveAtClient(city))
+            {
+                city->SendUpdateToPlayer(player);
+                player->m_clientGUIDs.insert(city->GetGUID());
+            }
+            return true;
+        }
+
+        return false;
+    }
+
     void RestoreSiege(Player* player)
     {
         // Effect 5 of the scene spell refreshes phases on cast only.
@@ -168,8 +198,13 @@ struct go_stormwind_portal_to_dalaran : public GameObjectAI
         // branch grants the optional quest objective.
         if (VisitingDeadwind(player))
         {
-            LoadCity(go->GetMap());
-            player->CastSpell(player, SPELL_PORTAL_TO_DEADWIND, true);
+            if (PrepareLanding(player))
+                player->CastSpell(player, SPELL_PORTAL_TO_DEADWIND, true);
+            else
+            {
+                TC_LOG_ERROR("scripts", "Stormwind portal could not find Dalaran (%u) above Deadwind Pass", GO_DALARAN);
+                player->SendTransferAborted(player->GetMapId(), TRANSFER_ABORT_ERROR);
+            }
         }
         else if (player->GetQuestStatus(QUEST_IN_THE_BLINK_OF_AN_EYE) == QUEST_STATUS_COMPLETE ||
             player->GetQuestRewardStatus(QUEST_IN_THE_BLINK_OF_AN_EYE) ||
