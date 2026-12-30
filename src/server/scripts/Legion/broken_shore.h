@@ -20,6 +20,7 @@
 
 #include "legion_intro.h"
 #include "Player.h"
+#include "ScriptedCreature.h"
 #include <algorithm>
 
 namespace BrokenShore
@@ -28,6 +29,21 @@ namespace BrokenShore
     {
         return 0.20f + 0.04f * std::max(1u, std::min(players, 20u));
     }
+
+    struct SoldierAI : public ScriptedAI
+    {
+        using ScriptedAI::ScriptedAI;
+
+        void EnterEvadeMode(EvadeReason why) override
+        {
+            // The march already takes us to the new home position. A
+            // pathfinding request here would go under the summoned bridge.
+            if (!me->HasReactState(REACT_PASSIVE))
+                ScriptedAI::EnterEvadeMode(why);
+            else if (_EnterEvadeMode(why))
+                Reset();
+        }
+    };
 
     enum Steps : uint32
     {

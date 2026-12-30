@@ -196,15 +196,25 @@ private:
         // Keep each position until its occupant dies. A despawn must not
         // count as a kill or leave the party waiting for an absent demon.
         Map* map = me->GetMap();
+        Creature* varian = me->GetInstanceScript()->GetCreature(NPC_VARIAN);
         for (Attacker& attacker : _attackers)
-            if (!map->GetCreature(attacker.Guid))
-                if (TempSummon* demon = map->SummonCreature(attacker.Entry, attacker.Spawn))
-                {
-                    attacker.Guid = demon->GetGUID();
-                    demon->CastSpell(demon, SPELL_DEMON_PORTAL, true);
-                    if (Creature* varian = me->GetInstanceScript()->GetCreature(NPC_VARIAN))
-                        demon->AI()->AttackStart(varian);
-                }
+        {
+            Creature* demon = map->GetCreature(attacker.Guid);
+            if (!demon)
+            {
+                demon = map->SummonCreature(attacker.Entry, attacker.Spawn);
+                if (!demon)
+                    continue;
+
+                attacker.Guid = demon->GetGUID();
+                demon->CastSpell(demon, SPELL_DEMON_PORTAL, true);
+            }
+
+            // Varian can still be evading when the next wave arrives. Retry
+            // idle attackers without pulling engaged demons off their targets.
+            if (varian && !varian->IsInEvadeMode() && !demon->IsInCombat() && !demon->IsInEvadeMode())
+                demon->AI()->AttackStart(varian);
+        }
 
         if (!_attackers.empty())
             _events.ScheduleEvent(EVENT_CHECK_ATTACKERS, 2000);

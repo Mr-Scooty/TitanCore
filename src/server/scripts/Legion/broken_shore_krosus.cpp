@@ -81,9 +81,9 @@ namespace
     Position const HordeCamp = { 1421.0f, 1759.0f, 34.22f };
 }
 
-struct npc_broken_shore_horde : public ScriptedAI
+struct npc_broken_shore_horde : public SoldierAI
 {
-    explicit npc_broken_shore_horde(Creature* creature) : ScriptedAI(creature) { }
+    using SoldierAI::SoldierAI;
 
     void AttackStart(Unit* target) override
     {

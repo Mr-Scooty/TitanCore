@@ -677,6 +677,9 @@ public:
             leader->CombatStop(true);
             leader->DeleteThreatList();
             leader->GetMotionMaster()->Clear();
+            // Cancelling a return home skips HomeMovementGenerator's arrival.
+            leader->ClearUnitState(UNIT_STATE_EVADE);
+            leader->SetCannotReachTarget(false);
             // A delayed restore of the caster's old facing starts a new,
             // stationary spline and would interrupt the march over the ice.
             leader->DoNotReacquireTarget();

@@ -406,9 +406,9 @@ private:
     uint32 _rotation = 0;
 };
 
-struct npc_broken_shore_alliance : public ScriptedAI
+struct npc_broken_shore_alliance : public SoldierAI
 {
-    explicit npc_broken_shore_alliance(Creature* creature) : ScriptedAI(creature) { }
+    using SoldierAI::SoldierAI;
 
     bool CanAIAttack(Unit const* target) const override
     {
