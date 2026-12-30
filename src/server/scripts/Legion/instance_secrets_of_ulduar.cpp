@@ -90,6 +90,7 @@ namespace
         SPELL_GAZE_HIT           = 210160,
         SPELL_MESSAGE_HEARD      = 218870,
         SPELL_TO_KARAZHAN        = 226766,
+        SPELL_RETURN_TO_ARCHIVE  = 215606,
         SPELL_TELEPORT_VISUAL    = 226678
     };
 
@@ -572,6 +573,24 @@ public:
         void Update(uint32 diff) override
         {
             Player* player = Participant();
+            if (!player || !player->IsAlive() || player->IsBeingTeleported())
+                return;
+
+            // There is no outdoor exit in this copy of Ulduar.
+            if (player->GetQuestStatus(QUEST_THE_DIAMOND_KING) == QUEST_STATUS_NONE)
+            {
+                player->CastSpell(player, SPELL_RETURN_TO_ARCHIVE, true);
+                return;
+            }
+
+            // A fresh instance after a disconnect has no summoned portal.
+            // Preserve the normal farewell and portal in the original run.
+            if (Step() == STEP_FOLLOW_THE_CARETAKER && CanLeave(player))
+            {
+                player->CastSpell(player, SPELL_TO_KARAZHAN, true);
+                return;
+            }
+
             if (!IsExplorer(player))
                 return;
 

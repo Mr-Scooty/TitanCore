@@ -56,7 +56,9 @@ namespace
         SPELL_PORTAL_TO_ISLES      = 225203,
         SPELL_TELEPORT_DALARAN     = 225925,
         SPELL_TELEPORT_VIEWED      = 227857,
+        SPELL_RECALL_COUNCIL       = 232603,
         SPELL_RECALL_SIEGE         = 232604,
+        SPELL_RETURN_TO_ARCHIVE    = 228594,
         SCENE_TELEPORT_DALARAN     = 1728,
 
         MENU_KHADGAR               = 20457,
@@ -113,9 +115,11 @@ namespace
 
     bool VisitingDeadwind(Player const* player)
     {
-        return IsMovingDalaran(player) || (player->GetQuestStatus(QUEST_CALLING_OF_THE_COUNCIL) != QUEST_STATUS_NONE &&
-            !player->GetQuestRewardStatus(QUEST_BLINK_PRE_LAUNCH) &&
-            player->GetQuestStatus(QUEST_BLINK_PRE_LAUNCH) != QUEST_STATUS_COMPLETE);
+        return IsMovingDalaran(player) ||
+            (player->GetQuestStatus(QUEST_CALLING_OF_THE_COUNCIL) != QUEST_STATUS_NONE &&
+                !player->GetQuestRewardStatus(QUEST_HIDING_IN_THE_STACKS)) ||
+            (player->GetQuestStatus(QUEST_CITY_UNDER_SIEGE) != QUEST_STATUS_NONE &&
+                !player->GetQuestRewardStatus(QUEST_AUTHOR_AUTHOR));
     }
 
     Position const WayToCitadel[] =
@@ -190,8 +194,6 @@ public:
 
         if (oldStatus == QUEST_STATUS_NONE && newStatus == QUEST_STATUS_INCOMPLETE)
             Conversation::CreateConversation(CONVERSATION_CITY_UNDER_SIEGE, player, player->GetPosition(), { player->GetGUID() });
-        else if (newStatus == QUEST_STATUS_NONE)
-            player->RemoveAurasDueToSpell(SPELL_RECALL_SIEGE);
     }
 };
 
@@ -460,6 +462,18 @@ public:
 
     void OnQuestStatusChange(Player* player, uint32 id) override
     {
+        if ((id == QUEST_CALLING_OF_THE_COUNCIL || id == QUEST_CITY_UNDER_SIEGE) &&
+            player->GetQuestStatus(id) == QUEST_STATUS_NONE)
+        {
+            player->RemoveAurasDueToSpell(id == QUEST_CALLING_OF_THE_COUNCIL ? SPELL_RECALL_COUNCIL : SPELL_RECALL_SIEGE);
+
+            // Abandoning the first quest of a recollection phases out
+            // the entire city, including the ground under the player.
+            if (player->IsInWorld() && player->GetMapId() == 0 && player->GetZoneId() == ZONE_DEADWIND_PASS &&
+                player->GetPositionZ() > 700.0f && !player->IsBeingTeleported() && !player->IsInFlight())
+                player->CastSpell(player, SPELL_RETURN_TO_ARCHIVE, true);
+        }
+
         if (id == QUEST_AUTHOR_AUTHOR && player->GetQuestStatus(id) == QUEST_STATUS_NONE)
             player->RemoveAurasDueToSpell(SPELL_ALODI_RITUAL);
 
