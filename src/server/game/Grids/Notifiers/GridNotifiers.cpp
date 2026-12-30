@@ -29,8 +29,7 @@ using namespace Trinity;
 
 void VisibleNotifier::SendToSelf()
 {
-    // at this moment i_clientGUIDs have guids that not iterate at grid level checks
-    // but exist one case when this possible and object not out of range: transports
+    // The grid visit can miss passengers which are still on our transport.
     if (Transport* transport = i_player.GetTransport())
     {
         for (Transport::PassengerSet::const_iterator itr = transport->GetPassengers().begin(); itr != transport->GetPassengers().end(); ++itr)
@@ -64,6 +63,14 @@ void VisibleNotifier::SendToSelf()
 
     for (auto it = vis_guids.begin(); it != vis_guids.end(); ++it)
     {
+        // Forced refreshes visit cells within the player's normal sight
+        // range. Active gameobjects can be seen farther away, including
+        // large map objects whose origin is several cells from the player.
+        if (it->IsGameObject())
+            if (GameObject* object = i_player.GetMap()->GetGameObject(*it))
+                if (object->isActiveObject() && i_player.CanSeeOrDetect(object, false, true))
+                    continue;
+
         i_player.m_clientGUIDs.erase(*it);
         i_data.AddOutOfRangeGUID(*it);
 
