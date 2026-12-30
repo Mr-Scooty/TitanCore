@@ -92,5 +92,7 @@ private:
 };
 
 TC_COMMON_API void LoadGameObjectModelList(std::string const& dataPath);
+// Only during world initialization, before any map threads start.
+TC_COMMON_API void RegisterGameObjectWmoFallback(std::string const& dataPath, uint32 displayId, char const* name, G3D::Vector3 const& low, G3D::Vector3 const& high);
 
 #endif // _GAMEOBJECT_MODEL_H

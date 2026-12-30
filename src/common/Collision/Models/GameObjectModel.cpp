@@ -96,6 +96,21 @@ void LoadGameObjectModelList(std::string const& dataPath)
     TC_LOG_INFO("server.loading", ">> Loaded %u GameObject models in %u ms", uint32(model_list.size()), GetMSTimeDiffToNow(oldMSTime));
 }
 
+void RegisterGameObjectWmoFallback(std::string const& dataPath, uint32 displayId, char const* name, Vector3 const& low, Vector3 const& high)
+{
+    // Older extractors can export a WMO as part of a map but omit it from
+    // GameObjectModels.dtree. Never replace an indexed model or require an
+    // additional file from installations without the named map model.
+    if (model_list.count(displayId))
+        return;
+
+    if (FILE* model = fopen((dataPath + "vmaps/" + name + ".vmo").c_str(), "rb"))
+    {
+        fclose(model);
+        model_list.emplace(displayId, GameobjectModelData(name, uint32(strlen(name)), low, high, true));
+    }
+}
+
 GameObjectModel::~GameObjectModel()
 {
     if (iModel)
