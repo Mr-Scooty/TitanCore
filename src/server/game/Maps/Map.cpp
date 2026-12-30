@@ -702,7 +702,7 @@ bool Map::AddToMap(Transport* obj)
     {
         for (Map::PlayerList::const_iterator itr = GetPlayers().begin(); itr != GetPlayers().end(); ++itr)
         {
-            if (itr->GetSource()->GetTransport() != obj && itr->GetSource()->IsInPhase(obj))
+            if (itr->GetSource()->IsInWorld() && itr->GetSource()->GetTransport() != obj && itr->GetSource()->IsInPhase(obj))
             {
                 UpdateData data(GetId());
                 obj->BuildCreateUpdateBlockForPlayer(&data, itr->GetSource());
@@ -3505,6 +3505,11 @@ bool InstanceMap::AddPlayerToMap(Player* player, bool initPlayer /*= true*/)
         m_resetAfterUnload = false;
         m_unloadWhenEmpty = false;
     }
+
+    // SendInitSelf must include the deck and the passenger offset in the
+    // initial update. A later teleport can race the client's first fall.
+    if (initPlayer && i_data)
+        i_data->OnPreparePlayerEnter(player);
 
     // this will acquire the same mutex so it cannot be in the previous block
     Map::AddPlayerToMap(player, initPlayer);

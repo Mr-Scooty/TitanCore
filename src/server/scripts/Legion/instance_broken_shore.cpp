@@ -490,6 +490,28 @@ public:
             Credit(DESTROY_SPIRE);
         }
 
+        void OnPreparePlayerEnter(Player* player) override
+        {
+            if (Step() != THE_BROKEN_SHORE || !OnMission(player) || player->IsGameMaster() || player->GetTransport())
+                return;
+
+            if (!_started)
+                StartVoyage();
+
+            Transport* ship = instance->GetTransport(_ship);
+            WorldSafeLocsEntry const* start = sWorldSafeLocsStore.LookupEntry(4981);
+            if (!ship || !start)
+                return;
+
+            // The LFG entrance is relative to the moving deck. Relocate
+            // before grid insertion so late arrivals start on the same ship.
+            float x = start->Loc.X, y = start->Loc.Y, z = start->Loc.Z, o = start->Facing * float(M_PI) / 180.0f;
+            player->m_movementInfo.transport.pos.Relocate(x, y, z, o);
+            ship->AddPassenger(player);
+            ship->CalculatePassengerPosition(x, y, z, &o);
+            player->Relocate(x, y, z, o);
+        }
+
         void OnPlayerEnter(Player* player) override
         {
             InstanceScenario* scenario = instance->GetInstanceScenario();
@@ -504,7 +526,6 @@ public:
                     _started = true;
                     scenario->OpenMatchmaking(player, 20, 20 * IN_MILLISECONDS);
                     scenario->SetCheckpoint(5021);
-                    StartVoyage();
                 }
 
                 _boarding.insert(player->GetGUID());
@@ -546,24 +567,6 @@ public:
             _voyage.ScheduleEvent(EVENT_INCOMING_FIRE, 70000);
         }
 
-        void Board(Player* player, Transport* ship)
-        {
-            if (Transport* current = player->GetTransport())
-                current->RemovePassenger(player);
-
-            WorldSafeLocsEntry const* start = sWorldSafeLocsStore.LookupEntry(4981);
-            if (!start)
-                return;
-
-            float x = start->Loc.X, y = start->Loc.Y, z = start->Loc.Z, o = start->Facing * float(M_PI) / 180.0f;
-            player->m_movementInfo.transport.pos.Relocate(x, y, z, o);
-            ship->AddPassenger(player);
-            ship->CalculatePassengerPosition(x, y, z, &o);
-            player->NearTeleportTo(x, y, z, o);
-            player->CastSpell(player, SPELL_INTRO_SKYBOX, true);
-            player->GetSceneMgr().PlayScene(SCENE_TOMB_OF_SARGERAS);
-        }
-
         void ProcessEvent(WorldObject* object, uint32 eventId) override
         {
             if (eventId == EVENT_APPROACH_BEACH && object && object->GetGUID() == _ship)
@@ -603,10 +606,13 @@ public:
 
             if (!_boarding.empty())
             {
-                ForParticipants([this, ship](Player* player)
+                ForParticipants([this](Player* player)
                 {
                     if (!player->IsBeingTeleported() && _boarding.erase(player->GetGUID()))
-                        Board(player, ship);
+                    {
+                        player->CastSpell(player, SPELL_INTRO_SKYBOX, true);
+                        player->GetSceneMgr().PlayScene(SCENE_TOMB_OF_SARGERAS);
+                    }
                 });
             }
 

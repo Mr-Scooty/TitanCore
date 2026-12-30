@@ -194,6 +194,10 @@ class TC_GAME_API InstanceScript : public ZoneScript
         Creature* GetCreature(uint32 type);
         GameObject* GetGameObject(uint32 type);
 
+        // After admission, before the player is placed in a grid or sent to
+        // the client. Instances starting on a transport can board it here.
+        virtual void OnPreparePlayerEnter(Player* /*player*/) { }
+
         // Called when a player successfully enters the instance.
         virtual void OnPlayerEnter(Player* /*player*/) { }
 

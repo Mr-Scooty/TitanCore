@@ -214,11 +214,12 @@ WITH models (entry, display_id) AS
     SELECT 242549,36419 UNION ALL SELECT 254234,36419 UNION ALL
     SELECT 246274,9150 UNION ALL SELECT 246854,35175
 )
-SELECT 'Missing map object or WMO flag' AS problem, m.entry, m.display_id
+SELECT 'Missing map object, WMO flag or transport settings' AS problem, m.entry, m.display_id
 FROM models m
 LEFT JOIN gameobject_template g ON g.entry = m.entry AND g.displayId = m.display_id
 LEFT JOIN gameobject_template_addon a ON a.entry = m.entry AND (a.flags & 1048576) <> 0
-WHERE g.entry IS NULL OR a.entry IS NULL;
+WHERE g.entry IS NULL OR a.entry IS NULL
+   OR (m.entry = 251513 AND (g.type <> 15 OR g.Data0 <> 5698 OR (a.flags & 40) <> 40));
 
 -- A full clear of the Black City must fill tree 42770 without respawns.
 -- The spire vehicles each carry three crystals. The scripted rescue
