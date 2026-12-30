@@ -12851,9 +12851,19 @@ void Unit::_ExitVehicle(Position const* exitPosition)
 
     Movement::MoveSplineInit init(this);
 
-    // Creatures without inhabit type air should begin falling after exiting the vehicle
-    if (GetTypeId() == TYPEID_UNIT && !CanFly() && height > GetMap()->GetWaterOrGroundLevel(GetPhaseShift(), pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ(), &height) + 0.1f)
-        init.SetFall();
+    // The seat can be at a different height from the vehicle's origin.
+    // A fall spline needs a real drop from the passenger's position.
+    if (GetTypeId() == TYPEID_UNIT && !CanFly())
+    {
+        float ground = INVALID_HEIGHT;
+        float const surface = GetMap()->GetWaterOrGroundLevel(GetPhaseShift(), pos.GetPositionX(), pos.GetPositionY(), height, &ground);
+        if (ground > INVALID_HEIGHT)
+        {
+            height = ground;
+            if (GetPositionZ() > std::max(ground, surface) + 0.1f)
+                init.SetFall();
+        }
+    }
 
     init.MoveTo(pos.GetPositionX(), pos.GetPositionY(), height, false);
     init.SetFacing(GetOrientation());

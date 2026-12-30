@@ -2562,7 +2562,9 @@ bool Map::HasGrid(uint32 mapId, int32 gx, int32 gy) const
 
 float Map::GetWaterOrGroundLevel(PhaseShift const& phaseShift, float x, float y, float z, float* ground /*= nullptr*/, bool /*swim = false*/) const
 {
-    if (const_cast<Map*>(this)->GetGrid(x, y))
+    // Instanced terrain variants such as the Broken Shore use the grid
+    // on their terrain parent, just like GetStaticHeight and getLiquidStatus.
+    if (m_parentTerrainMap->GetGrid(PhasingHandler::GetTerrainMapId(phaseShift, this, x, y), x, y))
     {
         // we need ground level (including grid height version) for proper return water level in point
         float ground_z = GetHeight(phaseShift, x, y, z, true, 50.0f);
