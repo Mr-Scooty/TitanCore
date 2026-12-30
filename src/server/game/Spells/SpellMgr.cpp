@@ -2557,6 +2557,14 @@ void SpellMgr::LoadSpellInfoCorrections()
         spellInfo->Speed = 0.0f;
     });
 
+    // Secrets of Ulduar (1248) and Quest for the Pillars (1347) each
+    // take one player. Use their DB destinations and normal instance
+    // admission, preserving the loading screen and personal credit.
+    ApplySpellFix({ 210240, 223838 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->Effect = SPELL_EFFECT_TELEPORT_UNITS;
+    });
+
     // Felblaze Eruption is triggered at the impact of 225170 on the far
     // bank. Its self-only range prevents both the hit and the elemental
     // summon. Use the same range as the paired Burning Sentry (225171).
