@@ -31,6 +31,7 @@ namespace
 {
     enum CombatSpells : uint32
     {
+        SPELL_THROW_WATER_BUCKET = 217784,
         SPELL_EMPOWER_SPIRE    = 185257,
         SPELL_LEAPING_RUSH     = 131942,
         SPELL_FEL_SMASH        = 218620,
@@ -97,6 +98,47 @@ namespace
             damage = 0;
     }
 }
+
+// Only the survivors on the wreck use this script. The same officers
+// aboard the moving ship are still directing the landing.
+struct npc_broken_shore_crew : public NullCreatureAI
+{
+    explicit npc_broken_shore_crew(Creature* creature) : NullCreatureAI(creature) { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+
+        if (me->GetEntry() == NPC_ANGELICA || me->GetEntry() == NPC_TIDESONG)
+        {
+            DoCastSelf(SPELL_THROW_WATER_BUCKET);
+            _timer = urand(3500, 5500);
+            return;
+        }
+
+        // Run buckets along the deck. This ship is a game object above
+        // the beach, so the terrain underneath is not a valid path.
+        if (me->GetMotionMaster()->GetCurrentMovementGeneratorType() == POINT_MOTION_TYPE)
+            return;
+
+        if (_atFire)
+            DoCastSelf(SPELL_THROW_WATER_BUCKET);
+
+        Position const water = { 441.903f, 2010.69f, 4.233f };
+        Position const fire = { 430.415f, 2032.63f, 4.506f };
+        me->GetMotionMaster()->MovePoint(1, _atFire ? water : fire, false);
+        _atFire = !_atFire;
+        _timer = 5000;
+    }
+
+private:
+    uint32 _timer = urand(300, 1400);
+    bool _atFire = true;
+};
 
 struct npc_broken_shore_casualty : public NullCreatureAI
 {
@@ -559,6 +601,7 @@ private:
 
 void AddSC_broken_shore_combat()
 {
+    RegisterCreatureAI(npc_broken_shore_crew);
     RegisterCreatureAI(npc_broken_shore_casualty);
     RegisterCreatureAI(npc_broken_shore_crystal);
     RegisterCreatureAI(npc_broken_shore_spire);
