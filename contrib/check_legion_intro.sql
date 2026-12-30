@@ -348,6 +348,13 @@ UNION ALL SELECT 'Flight to Stormwind Keep'
 WHERE NOT EXISTS (SELECT 1 FROM npc_spellclick_spells WHERE npc_entry = 100696 AND spell_id = 200569)
 UNION ALL SELECT 'Khadgar in the Citadel'
 WHERE NOT EXISTS (SELECT 1 FROM conversation_template WHERE Id = 1006 AND ScriptName = 'conversation_khadgar_stairs')
+UNION ALL SELECT 'Letter to Anduin'
+WHERE NOT EXISTS (
+    SELECT 1 FROM conditions c JOIN creature_template t ON t.entry = c.ConditionValue2
+    WHERE c.SourceTypeOrReferenceId = 13 AND c.SourceGroup = 2 AND c.SourceEntry = 197794
+      AND c.ConditionTypeOrReference = 31 AND c.ConditionValue1 = 3 AND c.NegativeCondition = 0
+      AND t.entry = 100429 AND t.faction = 1812
+)
 UNION ALL SELECT 'Defiled Consecration'
 WHERE NOT EXISTS (
     SELECT 1 FROM spell_areatrigger s JOIN areatrigger_template t ON t.Id = s.AreaTriggerId
