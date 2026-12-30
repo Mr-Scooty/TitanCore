@@ -60,6 +60,7 @@ namespace
         SCENE_TELEPORT_DALARAN     = 1728,
 
         MENU_KHADGAR               = 20457,
+        TEXT_BEGIN_SUMMONING       = 30616,
         TEXT_BEGIN_TELEPORT        = 30756,
         TEXT_PREPARATIONS          = 30619,
         CONVERSATION_CITY_UNDER_SIEGE = 3827,
@@ -84,6 +85,13 @@ namespace
         return player->GetMapId() == 0 && IsMovingDalaran(player) && player->IsAlive() &&
             !player->IsInCombat() && !player->IsBeingTeleported() &&
             !player->GetSceneMgr().GetActiveSceneCount(SCENE_TELEPORT_DALARAN);
+    }
+
+    bool CanSummonAlodi(Player const* player)
+    {
+        return player->GetQuestStatus(QUEST_AUTHOR_AUTHOR) == QUEST_STATUS_INCOMPLETE &&
+            player->GetMapId() == 0 && player->IsAlive() && !player->IsInCombat() &&
+            !player->IsBeingTeleported() && !player->HasAura(SPELL_ALODI_RITUAL);
     }
 
     void LoadCity(Map* map)
@@ -272,19 +280,31 @@ public:
 
     CreatureAI* GetAI(Creature* creature) const override
     {
+        if (creature->IsSummon())
+            return CreateKhadgarRitualAI(creature);
+
         return new npc_dalaran_khadgar_ai(creature);
     }
 
     bool OnGossipHello(Player* player, Creature* creature) override
     {
         player->PrepareQuestMenu(creature->GetGUID());
-        if (CanMoveDalaran(player))
+        uint32 text = TEXT_PREPARATIONS;
+        if (CanSummonAlodi(player))
+        {
+            text = TEXT_BEGIN_SUMMONING;
+            AddGossipItemFor(player, MENU_KHADGAR, 0, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
+        }
+        else if (CanMoveDalaran(player))
+        {
+            text = TEXT_BEGIN_TELEPORT;
             AddGossipItemFor(player, MENU_KHADGAR, 1, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
-        SendGossipMenuFor(player, IsMovingDalaran(player) ? TEXT_BEGIN_TELEPORT : TEXT_PREPARATIONS, creature);
+        }
+        SendGossipMenuFor(player, text, creature);
         return true;
     }
 
-    bool OnGossipSelect(Player* player, Creature* /*creature*/, uint32 /*sender*/, uint32 action) override
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) override
     {
         CloseGossipMenuFor(player);
         if (action == GOSSIP_ACTION_INFO_DEF && CanMoveDalaran(player))
@@ -292,7 +312,17 @@ public:
             player->Dismount();
             player->CastSpell(player, SPELL_TELEPORT_DALARAN, true);
         }
+        else if (action == GOSSIP_ACTION_INFO_DEF + 1 && CanSummonAlodi(player))
+            StartAlodiRitual(player, creature);
+
         return true;
+    }
+
+    bool OnQuestReward(Player* player, Creature* /*creature*/, Quest const* quest, uint32 /*opt*/) override
+    {
+        // The archive returns to Elysiana. Don't auto-accept a second
+        // copy of the teleport quest during the return trip.
+        return quest->GetQuestId() == QUEST_AUTHOR_AUTHOR && player->GetQuestRewardStatus(QUEST_IN_THE_BLINK_OF_AN_EYE);
     }
 };
 
@@ -402,12 +432,15 @@ public:
     {
         if (newZone == ZONE_DEADWIND_PASS && player->GetMapId() == 0 && player->getLevel() >= 98)
             LoadCity(player->GetMap());
+        else if (player->HasAura(SPELL_ALODI_RITUAL))
+            player->RemoveAurasDueToSpell(SPELL_ALODI_RITUAL);
     }
 
     void OnLogin(Player* player, bool /*firstLogin*/) override
     {
-        if (player->HasAura(SPELL_TELEPORT_DALARAN))
+        if (player->HasAura(SPELL_TELEPORT_DALARAN) || player->HasAura(SPELL_ALODI_RITUAL))
         {
+            player->RemoveAurasDueToSpell(SPELL_ALODI_RITUAL);
             player->RemoveAurasDueToSpell(SPELL_TELEPORT_DALARAN);
             RestoreSiege(player);
         }
@@ -427,6 +460,9 @@ public:
 
     void OnQuestStatusChange(Player* player, uint32 id) override
     {
+        if (id == QUEST_AUTHOR_AUTHOR && player->GetQuestStatus(id) == QUEST_STATUS_NONE)
+            player->RemoveAurasDueToSpell(SPELL_ALODI_RITUAL);
+
         if ((id == QUEST_IN_THE_BLINK_OF_AN_EYE || id == QUEST_BLINK_PRE_LAUNCH) &&
             player->GetQuestStatus(id) == QUEST_STATUS_NONE)
             player->RemoveAurasDueToSpell(SPELL_TELEPORT_DALARAN);

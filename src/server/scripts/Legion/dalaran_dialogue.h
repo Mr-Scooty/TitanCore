@@ -26,6 +26,11 @@
 
 namespace LegionIntro
 {
+    uint32 constexpr SPELL_ALODI_RITUAL = 227871;
+
+    CreatureAI* CreateKhadgarRitualAI(Creature* creature);
+    void StartAlodiRitual(Player* player, Creature* khadgar);
+
     // The Council also serves other chapters. Address just the player
     // whose quest triggered the line, in the player's own locale.
     inline void SpeakTo(Player* player, Creature* actor, uint32 text)

@@ -42,6 +42,7 @@ void AddSC_instance_broken_shore();
 void AddSC_the_fallen_lion();
 void AddSC_demons_among_us();
 void AddSC_dalaran_karazhan();
+void AddSC_author_author();
 void AddSC_dalaran_siege();
 void AddSC_archivist_elysiana();
 void AddSC_calling_of_the_council();
@@ -74,6 +75,7 @@ void AddLegionScripts()
     AddSC_the_fallen_lion();
     AddSC_demons_among_us();
     AddSC_dalaran_karazhan();
+    AddSC_author_author();
     AddSC_dalaran_siege();
     AddSC_archivist_elysiana();
     AddSC_calling_of_the_council();
