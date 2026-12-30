@@ -200,6 +200,20 @@ UNION ALL SELECT 'Harbor weather' WHERE (
             ((40519,10,0,11),(42782,74,42740,9),(43806,8,0,11)) AND flags & 3 = 3
 ) <> 3;
 
+-- Missing WMO flags can crash a client that tries to load a ship or bridge.
+WITH models (entry, display_id) AS
+(
+    SELECT 259041,12843 UNION ALL SELECT 251513,12843 UNION ALL
+    SELECT 251604,18022 UNION ALL SELECT 240211,30511 UNION ALL
+    SELECT 242549,36419 UNION ALL SELECT 254234,36419 UNION ALL
+    SELECT 246274,9150 UNION ALL SELECT 246854,35175
+)
+SELECT 'Missing map object or WMO flag' AS problem, m.entry, m.display_id
+FROM models m
+LEFT JOIN gameobject_template g ON g.entry = m.entry AND g.displayId = m.display_id
+LEFT JOIN gameobject_template_addon a ON a.entry = m.entry AND (a.flags & 1048576) <> 0
+WHERE g.entry IS NULL OR a.entry IS NULL;
+
 -- A full clear of the Black City must fill tree 42770 without respawns.
 -- The spire vehicles each carry three crystals. The scripted rescue
 -- near the entrance and the four gateway anchors belong to earlier events.
