@@ -21,9 +21,9 @@
 #include "Creature.h"
 #include "GameObject.h"
 #include "GameObjectAI.h"
-#include "MotionMaster.h"
+#include "ObjectAccessor.h"
 #include "PassiveAI.h"
-#include "ScriptedCreature.h"
+#include "ScriptedFollowerAI.h"
 
 using namespace BrokenShore;
 using namespace LegionIntro;
@@ -33,15 +33,16 @@ namespace
     enum City : uint32
     {
         SPELL_CRUSADER_STRIKE = 171919,
+        SPELL_HOLY_LIGHT      = 172818,
         SPELL_ANCIENT_KINGS   = 186515,
         SPELL_FEL_FURNACE     = 199402,
         ITEM_CHARRED_LOCKET   = 139389
     };
 }
 
-struct npc_broken_shore_prisoner : public ScriptedAI
+struct npc_broken_shore_prisoner : public FollowerAI
 {
-    explicit npc_broken_shore_prisoner(Creature* creature) : ScriptedAI(creature)
+    explicit npc_broken_shore_prisoner(Creature* creature) : FollowerAI(creature)
     {
         me->SetReactState(REACT_PASSIVE);
         me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
@@ -53,31 +54,66 @@ struct npc_broken_shore_prisoner : public ScriptedAI
         return type == DATA_RESCUED && _rescued;
     }
 
-    void DoAction(int32 action) override
+    void SetGUID(ObjectGuid rescuer, int32 type) override
     {
-        if (action != ACTION_RESCUE || _rescued)
+        if (type != DATA_RESCUED || _rescued)
             return;
 
-        _rescued = true;
         if (me->GetEntry() == NPC_ARGENT_SCOUT || me->GetEntry() == NPC_ARGENT_CAPTIVE)
         {
+            _rescued = true;
             me->SetStandState(UNIT_STAND_STATE_SIT);
             return;
         }
 
+        Player* player = ObjectAccessor::GetPlayer(*me, rescuer);
+        if (!player || !OnMission(player))
+            return;
+
+        _rescued = true;
         me->SetStandState(UNIT_STAND_STATE_STAND);
         DoCastSelf(SPELL_ANCIENT_KINGS, true);
         me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
-        me->SetReactState(REACT_AGGRESSIVE);
-        if (Unit* enemy = me->SelectNearestTarget(30.0f))
-            AttackStart(enemy);
-        else
-            me->GetMotionMaster()->MovePoint(1, me->GetNearPosition(5.0f, 0.0f));
+        me->SetReactState(REACT_DEFENSIVE);
+        StartFollow(player);
     }
 
-    void UpdateAI(uint32 diff) override
+    void UpdateFollowerAI(uint32 diff) override
     {
-        if (!_rescued || !UpdateVictim())
+        if (!HasFollowState(STATE_FOLLOW_INPROGRESS))
+            return;
+
+        if (me->GetInstanceScript()->GetData(DATA_STORY_STEP) != RAZE_THE_BLACK_CITY)
+        {
+            me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        if (_assist <= diff)
+        {
+            _assist = 1000;
+            if (Player* player = GetLeaderForFollower())
+            {
+                if (player->HealthBelowPct(70) && me->IsWithinDistInMap(player, 35.0f) && me->IsWithinLOSInMap(player))
+                {
+                    DoCast(player, SPELL_HOLY_LIGHT);
+                    _assist = 6000;
+                    return;
+                }
+
+                if (!me->GetVictim())
+                    if (Unit* enemy = player->getAttackerForHelper())
+                        if (me->IsValidAttackTarget(enemy) && me->IsWithinDistInMap(enemy, 30.0f))
+                            AttackStart(enemy);
+            }
+        }
+        else
+            _assist -= diff;
+
+        if (!UpdateVictim())
             return;
 
         if (_strike <= diff)
@@ -93,6 +129,7 @@ struct npc_broken_shore_prisoner : public ScriptedAI
 
 private:
     bool _rescued = false;
+    uint32 _assist = 500;
     uint32 _strike = 1500;
 };
 
@@ -113,7 +150,7 @@ struct go_broken_shore_cage : public GameObjectAI
     void OnStateChanged(uint32 state, Unit* user) override
     {
         if (state == GO_ACTIVATED && user && user->IsPlayer())
-            Rescue();
+            Rescue(user->GetGUID());
     }
 
     void DoAction(int32 action) override
@@ -121,12 +158,12 @@ struct go_broken_shore_cage : public GameObjectAI
         if (action == ACTION_RESCUE && !_opened)
         {
             go->SetGoState(GO_STATE_ACTIVE);
-            Rescue();
+            Rescue(ObjectGuid::Empty);
         }
     }
 
 private:
-    void Rescue()
+    void Rescue(ObjectGuid rescuer)
     {
         if (_opened || go->GetMapId() != MAP_BROKEN_SHORE)
             return;
@@ -141,7 +178,7 @@ private:
                 if (prisoner->AI()->GetData(DATA_RESCUED))
                     continue;
 
-                prisoner->AI()->DoAction(ACTION_RESCUE);
+                prisoner->AI()->SetGUID(rescuer, DATA_RESCUED);
                 if (!prisoner->AI()->GetData(DATA_RESCUED))
                     continue;
 
