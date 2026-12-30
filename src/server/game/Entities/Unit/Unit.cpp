@@ -1563,6 +1563,7 @@ bool Unit::IsDamageReducedByArmor(SpellSchoolMask schoolMask, SpellInfo const* s
             if (SpellEffectInfo const* effect = spellInfo->GetEffect(GetMap()->GetDifficultyID(), effIndex))
             {
                 if (effect->ApplyAuraName == SPELL_AURA_PERIODIC_DAMAGE ||
+                    effect->ApplyAuraName == SPELL_AURA_PERIODIC_WEAPON_PERCENT_DAMAGE ||
                     effect->Effect == SPELL_EFFECT_SCHOOL_DAMAGE)
                     if (spellInfo->GetEffectMechanicMask(effIndex) & (1 << MECHANIC_BLEED))
                         return false;
@@ -4503,6 +4504,7 @@ uint32 Unit::GetDoTsByCaster(ObjectGuid casterGUID) const
     {
         SPELL_AURA_PERIODIC_DAMAGE,
         SPELL_AURA_PERIODIC_DAMAGE_PERCENT,
+        SPELL_AURA_PERIODIC_WEAPON_PERCENT_DAMAGE,
         SPELL_AURA_NONE
     };
 
