@@ -21,6 +21,7 @@
 #include "CellImpl.h"
 #include "Common.h"
 #include "GameObjectAI.h"
+#include "GameObjectModel.h"
 #include "Log.h"
 #include "MapManager.h"
 #include "ObjectMgr.h"
@@ -104,6 +105,11 @@ bool Transport::Create(ObjectGuid::LowType guidlow, uint32 entry, uint32 mapid, 
     SetParentRotation(QuaternionData());
 
     m_model = CreateModel();
+    // Transports bypass GameObject::Create. Legion also needs the WMO flag
+    // on moving decks that have no gameobject_template_addon row.
+    if (m_model && m_model->isMapObject())
+        SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_MAP_OBJECT);
+
     return true;
 }
 
