@@ -16,6 +16,7 @@
  */
 
 #include "broken_shore.h"
+#include "legion_scenario.h"
 #include "Creature.h"
 #include "DB2Stores.h"
 #include "Player.h"
@@ -91,8 +92,46 @@ public:
     }
 };
 
+class scene_broken_shore_cliff : public SceneScript
+{
+public:
+    scene_broken_shore_cliff() : SceneScript("scene_broken_shore_cliff") { }
+
+    void OnSceneTriggerEvent(Player* player, uint32 /*instanceId*/, SceneTemplate const* /*scene*/, std::string const& trigger) override
+    {
+        if (player->GetMapId() != LegionIntro::MAP_BROKEN_SHORE || !OnMission(player))
+            return;
+
+        if (trigger == "farsight" && !player->GetDynObject(SPELL_STAGE_TWO_SIGHT))
+            player->CastSpell(player, SPELL_STAGE_TWO_SIGHT, true);
+        else if (trigger == "teleport")
+            Arrive(player);
+    }
+
+    void OnSceneCancel(Player* player, uint32 /*instanceId*/, SceneTemplate const* /*scene*/) override
+    {
+        Arrive(player);
+    }
+
+    void OnSceneComplete(Player* player, uint32 /*instanceId*/, SceneTemplate const* /*scene*/) override
+    {
+        Arrive(player);
+    }
+
+private:
+    static void Arrive(Player* player)
+    {
+        player->RemoveDynObject(SPELL_STAGE_TWO_SIGHT);
+        player->RemoveAurasDueToSpell(SPELL_STAGE_TWO_SIGHT);
+        if (player->GetMapId() == LegionIntro::MAP_BROKEN_SHORE && OnMission(player))
+            if (InstanceScript* script = player->GetInstanceScript())
+                script->SetGuidData(DATA_CLIFF_ARRIVAL, player->GetGUID());
+    }
+};
+
 void AddSC_broken_shore()
 {
+    new scene_broken_shore_cliff();
     new npc_legion_captain_angelica();
     new scene_legion_leave_stormwind();
 }

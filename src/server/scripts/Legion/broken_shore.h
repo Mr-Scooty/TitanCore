@@ -59,8 +59,14 @@ namespace BrokenShore
         SPELL_LEAVE_STORMWIND    = 216356,
         SPELL_ENTER_SCENARIO     = 217273,
         SPELL_SHIPWRECK          = 199357,
+        SPELL_STAGE_ONE_PORT     = 199358,
         SPELL_STAGE_TWO_SCENE    = 218626,
+        SPELL_STAGE_TWO_SIGHT    = 218636,
+        SPELL_STAGE_TWO_PORT     = 227791,
         SPELL_STAGE_THREE_SCENE  = 181926,
+        SPELL_STAGE_THREE_PORT   = 181546,
+        SPELL_STAGE_THREE_DONE   = 181678,
+        SPELL_PORTAL_DESPAWN     = 183842,
         SPELL_BROKEN_SHORE_END   = 208513,
         SPELL_RETURN_TO_SKYFIRE  = 208514
     };
@@ -70,7 +76,9 @@ namespace BrokenShore
         SCENE_TOMB_OF_SARGERAS = 1340,
         SCENE_CANNONBALLS      = 1351,
         PACKAGE_TOMB_OF_SARGERAS = 1666,
-        PACKAGE_CANNONBALLS      = 1677
+        PACKAGE_CANNONBALLS      = 1677,
+        PACKAGE_CLIFF            = 1678,
+        PACKAGE_BLACK_CITY       = 1691
     };
 
     enum Creatures : uint32
@@ -92,7 +100,11 @@ namespace BrokenShore
         NPC_ANCHORING_CRYSTAL    = 91704,
         NPC_ARGANOTH             = 90705,
         NPC_FELBLAZE_INFERNAL    = 93060,
+        NPC_EREDAR_CHAOS_GUARD   = 90525,
+        NPC_MOARG_PAINBRINGER   = 92564,
         NPC_SHIELDED_ANCHOR      = 101667,
+        NPC_PORTAL_FOCUS         = 55091,
+        NPC_COMMAND_SHIP         = 101103,
         NPC_TIRION               = 91951,
         NPC_KROSUS               = 90544,
         NPC_GULDAN               = 94276
@@ -101,6 +113,12 @@ namespace BrokenShore
     enum Actions : int32
     {
         ACTION_LAND = 1
+    };
+
+    enum Data : uint32
+    {
+        DATA_CLIFF_ARRIVAL = 10,
+        DATA_CITY_ARRIVAL
     };
 
     enum Conversations : uint32

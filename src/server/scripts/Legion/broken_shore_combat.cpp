@@ -19,6 +19,7 @@
 #include "legion_scenario.h"
 #include "Creature.h"
 #include "MotionMaster.h"
+#include "ObjectAccessor.h"
 #include "PassiveAI.h"
 #include "ScriptedCreature.h"
 #include "Vehicle.h"
@@ -37,6 +38,14 @@ namespace
         SPELL_FEL_WHIRLWIND    = 218622,
         SPELL_FEL_CRACK        = 200465,
         SPELL_SUMMON_INFERNAL  = 183956,
+        SPELL_CHAOS_SHIELD     = 181545,
+        SPELL_BEAM_TO_PORTAL   = 182435,
+        SPELL_CHAOS_BOLT       = 211571,
+        SPELL_ERUPTING_SLAM    = 183707,
+        SPELL_WHIRLWIND        = 41056,
+        SPELL_THUNDERCLAP      = 84622,
+        SPELL_ZAPMASTER        = 183621,
+        SPELL_SHIELD_BLOCK     = 32587,
         SPELL_GLACIAL_SPIKE    = 199509,
         SPELL_SWIPE            = 200397,
         SPELL_WORGEN_FORM      = 199256,
@@ -115,6 +124,63 @@ private:
     uint32 _rotate = 500;
 };
 
+struct npc_broken_shore_shielded_anchor : public NullCreatureAI
+{
+    explicit npc_broken_shore_shielded_anchor(Creature* creature) : NullCreatureAI(creature) { }
+
+    void Reset() override
+    {
+        _guard.Clear();
+        _linked = false;
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        _timer = 200;
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_timer > diff)
+        {
+            _timer -= diff;
+            return;
+        }
+        _timer = 500;
+
+        InstanceScript* script = me->GetInstanceScript();
+        if (!script)
+            return;
+
+        // Each guard channels only into the adjacent anchor. Killing a
+        // different guard must not make all four anchors vulnerable.
+        if (!_linked)
+        {
+            _linked = true;
+            if (Creature* guard = me->FindNearestCreature(NPC_EREDAR_CHAOS_GUARD, 12.0f))
+            {
+                _guard = guard->GetGUID();
+                guard->AddAura(SPELL_CHAOS_SHIELD, me);
+            }
+            if (Creature* portal = me->FindNearestCreature(NPC_PORTAL_FOCUS, 65.0f))
+                me->CastSpell(portal, SPELL_BEAM_TO_PORTAL, true);
+        }
+
+        uint32 step = script->GetData(DATA_STORY_STEP);
+        if (step != (me->GetPositionY() > 2400.0f ? DESTROY_THE_PORTAL : RAZE_THE_BLACK_CITY))
+            return;
+
+        if (Creature* guard = ObjectAccessor::GetCreature(*me, _guard))
+            if (guard->IsAlive())
+                return;
+
+        me->RemoveAurasDueToSpell(SPELL_CHAOS_SHIELD);
+        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+    }
+
+private:
+    ObjectGuid _guard;
+    bool _linked = false;
+    uint32 _timer = 200;
+};
+
 struct npc_broken_shore_demon : public ScriptedAI
 {
     explicit npc_broken_shore_demon(Creature* creature) : ScriptedAI(creature) { }
@@ -159,10 +225,16 @@ struct npc_broken_shore_demon : public ScriptedAI
                 case NPC_FEL_LORD_ZARDAK:
                     DoCastAOE(SPELL_FEL_ERUPTION);
                     break;
+                case NPC_EREDAR_CHAOS_GUARD:
+                    DoCastVictim(SPELL_CHAOS_BOLT);
+                    break;
+                case NPC_MOARG_PAINBRINGER:
+                    DoCastAOE(SPELL_ERUPTING_SLAM);
+                    break;
                 default:
                     break;
             }
-            _events.ScheduleEvent(EVENT_ATTACK, urand(9000, 14000));
+            _events.ScheduleEvent(EVENT_ATTACK, me->GetEntry() == NPC_EREDAR_CHAOS_GUARD ? 4000 : urand(9000, 14000));
         }
         DoMeleeAttackIfReady();
     }
@@ -200,6 +272,14 @@ struct npc_broken_shore_alliance : public ScriptedAI
                 _events.ScheduleEvent(EVENT_ATTACK, 3000);
                 _events.ScheduleEvent(EVENT_RALLY, 8000);
                 break;
+            case NPC_VARIAN:
+            case NPC_MEKKATORQUE:
+            case 91949: // Gnomeregan Tinkerer
+            case 92122:
+            case 94209: // Stormwind Knight
+            case 97503:
+                _events.ScheduleEvent(EVENT_ATTACK, urand(2500, 5000));
+                break;
             default:
                 break;
         }
@@ -221,7 +301,29 @@ struct npc_broken_shore_alliance : public ScriptedAI
                 _events.ScheduleEvent(EVENT_RALLY, 30000);
                 break;
             case EVENT_ATTACK:
-                DoCastVictim(me->GetEntry() == NPC_GENN ? SPELL_SWIPE : SPELL_GLACIAL_SPIKE);
+                switch (me->GetEntry())
+                {
+                    case NPC_GENN:
+                        DoCastVictim(SPELL_SWIPE);
+                        break;
+                    case NPC_VARIAN:
+                        DoCastSelf(SPELL_WHIRLWIND);
+                        break;
+                    case NPC_MEKKATORQUE:
+                        DoCastAOE(SPELL_THUNDERCLAP);
+                        break;
+                    case 91949:
+                    case 92122:
+                        DoCastVictim(SPELL_ZAPMASTER);
+                        break;
+                    case 94209:
+                    case 97503:
+                        DoCastSelf(SPELL_SHIELD_BLOCK);
+                        break;
+                    default:
+                        DoCastVictim(SPELL_GLACIAL_SPIKE);
+                        break;
+                }
                 _events.ScheduleEvent(EVENT_ATTACK, 6000);
                 break;
             default:
@@ -365,6 +467,7 @@ void AddSC_broken_shore_combat()
     RegisterCreatureAI(npc_broken_shore_casualty);
     RegisterCreatureAI(npc_broken_shore_crystal);
     RegisterCreatureAI(npc_broken_shore_spire);
+    RegisterCreatureAI(npc_broken_shore_shielded_anchor);
     RegisterCreatureAI(npc_broken_shore_demon);
     RegisterCreatureAI(npc_broken_shore_alliance);
     RegisterCreatureAI(npc_broken_shore_arganoth);

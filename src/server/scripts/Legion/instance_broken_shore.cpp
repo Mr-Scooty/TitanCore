@@ -20,6 +20,8 @@
 #include "Creature.h"
 #include "CreatureAI.h"
 #include "GameObject.h"
+#include "MotionMaster.h"
+#include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "SceneMgr.h"
 #include "TemporarySummon.h"
@@ -38,10 +40,59 @@ namespace
         CONVERSATION_GUNS        = 924,
         CONVERSATION_IMPACT      = 925,
         EVENT_INCOMING_FIRE      = 1,
-        EVENT_CHARGE_BEACH
+        EVENT_CHARGE_BEACH,
+        EVENT_CLIMB,
+        EVENT_CLIFF_SCENE,
+        EVENT_DESCEND,
+        EVENT_BOMBARDMENT,
+        EVENT_REINFORCEMENTS
     };
 
-    Position const Landing = { 441.2f, 2023.75f, 4.44f, 0.459545f }; // 199358
+    Position const Portal = { 1241.09f, 2442.19f, 44.02f, 3.002f };
+    Position const King = { 1120.41f, 2484.16f, 38.64f, 5.737f };
+
+    Position const UpTheHill[] =
+    {
+        { 500.000f, 2080.000f, 0.824f },
+        { 512.000f, 2068.000f, 0.829f },
+        { 545.882f, 2068.000f, 1.357f },
+        { 576.000f, 2068.000f, 5.214f },
+        { 604.000f, 2056.000f, 10.402f },
+        { 621.895f, 2056.000f, 15.452f },
+        { 639.789f, 2056.000f, 23.660f },
+        { 672.000f, 2056.000f, 34.736f },
+        { 692.000f, 2068.000f, 42.134f },
+        { 737.333f, 2070.667f, 55.229f },
+        { 760.000f, 2072.000f, 59.526f },
+        { 770.353f, 2083.294f, 61.229f },
+        { 780.706f, 2094.588f, 66.085f },
+        { 804.000f, 2120.000f, 71.812f }
+    };
+
+    Position const DownToVarian[] =
+    {
+        { 816.000f, 2172.000f, 86.084f },
+        { 833.231f, 2191.385f, 85.569f },
+        { 848.000f, 2208.000f, 79.994f },
+        { 863.652f, 2239.304f, 70.469f },
+        { 865.391f, 2242.783f, 72.045f },
+        { 867.130f, 2246.261f, 69.487f },
+        { 888.000f, 2288.000f, 61.711f },
+        { 898.000f, 2298.000f, 58.246f },
+        { 908.000f, 2308.000f, 56.788f },
+        { 908.000f, 2324.000f, 55.857f },
+        { 924.000f, 2340.000f, 52.796f },
+        { 924.000f, 2352.000f, 50.821f },
+        { 960.000f, 2388.000f, 45.678f },
+        { 996.000f, 2388.000f, 39.432f },
+        { 1011.000f, 2399.667f, 35.639f },
+        { 1032.000f, 2416.000f, 32.681f },
+        { 1044.000f, 2416.000f, 30.598f },
+        { 1058.400f, 2428.800f, 30.471f },
+        { 1087.200f, 2454.400f, 35.693f },
+        { 1098.720f, 2464.640f, 35.417f },
+        { 1116.000f, 2480.000f, 38.116f }
+    };
 
     ObjectData const Actors[] =
     {
@@ -66,6 +117,9 @@ public:
     {
         player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_TOMB_OF_SARGERAS);
         player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_CANNONBALLS);
+        player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_CLIFF);
+        player->RemoveDynObject(SPELL_STAGE_TWO_SIGHT);
+        player->RemoveAurasDueToSpell(SPELL_STAGE_TWO_SIGHT);
     }
 
     struct instance_broken_shore_InstanceMapScript : public StoryScenario
@@ -78,8 +132,29 @@ public:
         void OnCreatureCreate(Creature* creature) override
         {
             StoryScenario::OnCreatureCreate(creature);
-            if (creature->GetEntry() == NPC_ANCHOR_VEHICLE || creature->GetEntry() == NPC_ARGANOTH)
-                creature->setActive(true);
+            switch (creature->GetEntry())
+            {
+                case NPC_DREADHOUND:
+                case NPC_LEGIONNAIRE_KURDUZ:
+                case NPC_LEGIONNAIRE_RAKKAN:
+                case NPC_LEGIONNAIRE_ZARDAK:
+                    _beachDemons.insert(creature->GetGUID());
+                    break;
+                case NPC_ANCHOR_VEHICLE:
+                case NPC_ARGANOTH:
+                case NPC_GENN:
+                case NPC_JAINA:
+                case NPC_VARIAN:
+                case NPC_MEKKATORQUE:
+                    creature->setActive(true);
+                    break;
+                case NPC_COMMAND_SHIP:
+                    if (creature->GetPositionY() > 2200.0f)
+                        _commandShip = creature->GetGUID();
+                    break;
+                default:
+                    break;
+            }
 
             // The same event can start with a single hero or a full raid.
             // Scale the encounter pool separately from TDB's per-level scaling.
@@ -125,8 +200,26 @@ public:
                 case DEFEAT_COMMANDER:
                     if (unit->GetEntry() == NPC_ARGANOTH)
                     {
+                        // There are more demons on the beach than the 33
+                        // required. Survivors cannot pursue the party through
+                        // the camera pan while players have no control.
+                        for (ObjectGuid guid : _beachDemons)
+                            if (Creature* demon = instance->GetCreature(guid))
+                                if (demon->IsAlive())
+                                    demon->DespawnOrUnsummon();
+                        _beachDemons.clear();
+                        _story.Reset();
                         Dialogue(CONVERSATION_DEFEATED);
                         Credit(KILL_ARGANOTH);
+                        _story.ScheduleEvent(EVENT_CLIMB, 23000);
+                    }
+                    break;
+                case DESTROY_THE_PORTAL:
+                    if (unit->GetEntry() == NPC_SHIELDED_ANCHOR && unit->IsWithinDist3d(&Portal, 60.0f))
+                    {
+                        Credit(SHATTER_ANCHOR);
+                        if (Step() == RAZE_THE_BLACK_CITY)
+                            CollapsePortal(unit);
                     }
                     break;
                 default:
@@ -196,6 +289,14 @@ public:
 
                 _boarding.insert(player->GetGUID());
             }
+            else if (player->GetPositionX() < 400.0f)
+            {
+                // A passenger may have disconnected on the way to the beach.
+                // The moving ship no longer exists once everyone has landed.
+                if (WorldSafeLocsEntry const* checkpoint = scenario->GetCheckpoint())
+                    player->TeleportTo(MAP_BROKEN_SHORE, checkpoint->Loc.X, checkpoint->Loc.Y, checkpoint->Loc.Z,
+                        checkpoint->Facing * float(M_PI) / 180.0f);
+            }
         }
 
         void StartVoyage()
@@ -247,13 +348,12 @@ public:
         {
             _voyage.Reset();
             _boarding.clear();
-            instance->LoadGrid(Landing.GetPositionX(), Landing.GetPositionY());
+            instance->LoadGrid(441.2f, 2023.75f);
             ForParticipants([](Player* player)
             {
                 player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_CANNONBALLS);
                 player->CastSpell(player, SPELL_SHIPWRECK, true);
-                player->TeleportTo(MAP_BROKEN_SHORE, Landing.GetPositionX(), Landing.GetPositionY(),
-                    Landing.GetPositionZ(), Landing.GetOrientation());
+                player->CastSpell(player, SPELL_STAGE_ONE_PORT, true);
             });
 
             if (Transport* ship = instance->GetTransport(_ship))
@@ -293,6 +393,161 @@ public:
             }
         }
 
+        template<std::size_t N>
+        void March(Creature* leader, Position const (&route)[N], float offset, bool regroup = false)
+        {
+            if (!leader)
+                return;
+
+            leader->SetReactState(REACT_PASSIVE);
+            leader->CombatStop(true);
+            leader->DeleteThreatList();
+            leader->GetMotionMaster()->Clear();
+
+            std::array<Position, N> path;
+            for (std::size_t i = 0; i < N; ++i)
+            {
+                path[i] = route[i];
+                path[i].m_positionY += offset;
+            }
+
+            if (regroup)
+                leader->NearTeleportTo(path.front());
+            else
+                path.front() = leader->GetPosition();
+
+            leader->SetHomePosition(path.back());
+            leader->GetMotionMaster()->MoveSmoothPath(1, path.data(), path.size());
+        }
+
+        void PresentCliff(Player* player)
+        {
+            if (!player->IsAlive() || !OnMission(player) || player->IsBeingTeleported())
+                return;
+
+            if (_cliffArrivals.count(player->GetGUID()))
+            {
+                if (player->GetPositionX() < 650.0f)
+                    player->CastSpell(player, SPELL_STAGE_TWO_PORT, true);
+            }
+            else if (!player->GetSceneMgr().GetActiveSceneCount(PACKAGE_CLIFF))
+            {
+                player->CombatStopWithPets(true);
+                player->CastSpell(player, SPELL_STAGE_TWO_SCENE, true);
+            }
+        }
+
+        void SetGuidData(uint32 type, ObjectGuid guid) override
+        {
+            Player* player = ObjectAccessor::GetPlayer(instance, guid);
+            if (!player || !player->IsAlive() || !OnMission(player))
+                return;
+
+            // One player may have skipped the pan and reached Varian before
+            // the others have received their scene's teleport trigger.
+            if (type == DATA_CLIFF_ARRIVAL && (_showingCliff || _descending) && _cliffArrivals.insert(guid).second)
+            {
+                player->CastSpell(player, SPELL_STAGE_TWO_PORT, true);
+                if (!_descending)
+                {
+                    _descending = true;
+                    _story.ScheduleEvent(EVENT_DESCEND, 2000);
+                }
+            }
+        }
+
+        void ReachVarian(Player* player)
+        {
+            _story.Reset();
+            _showingCliff = false;
+            instance->GetInstanceScenario()->SetCheckpoint(5024);
+            Credit(LOCATE_VARIAN, player);
+            Dialogue(CONVERSATION_PORTAL);
+            _story.ScheduleEvent(CONVERSATION_ANCHORS, 36000);
+            _story.ScheduleEvent(EVENT_REINFORCEMENTS, 18000);
+
+            for (uint32 entry : { NPC_JAINA, NPC_GENN, NPC_VARIAN, NPC_MEKKATORQUE })
+                if (Creature* hero = GetCreature(entry))
+                {
+                    hero->SetReactState(REACT_AGGRESSIVE);
+                    if (Creature* enemy = hero->FindNearestCreature(NPC_MOARG_PAINBRINGER, 60.0f))
+                        hero->AI()->AttackStart(enemy);
+                }
+        }
+
+        void SendReinforcement()
+        {
+            if (Step() != DESTROY_THE_PORTAL)
+                return;
+
+            Creature* moarg = instance->GetCreature(_reinforcement);
+            if (!moarg || !moarg->IsAlive())
+            {
+                if (Creature* varian = GetCreature(NPC_VARIAN))
+                    if (Creature* enemy = varian->SummonCreature(NPC_MOARG_PAINBRINGER, Portal, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 5000))
+                    {
+                        _reinforcement = enemy->GetGUID();
+                        enemy->AI()->AttackStart(varian);
+                    }
+            }
+            _story.ScheduleEvent(EVENT_REINFORCEMENTS, 20000);
+        }
+
+        void CollapsePortal(Unit* lastAnchor)
+        {
+            _story.Reset();
+            if (Creature* focus = lastAnchor->FindNearestCreature(NPC_PORTAL_FOCUS, 65.0f))
+                focus->CastSpell(focus, SPELL_PORTAL_DESPAWN, true);
+
+            if (GameObject* portal = lastAnchor->FindNearestGameObject(GO_LEGION_GATEWAY, 65.0f))
+            {
+                portal->SetRespawnTime(DAY);
+                portal->UpdateObjectVisibility();
+            }
+        }
+
+        void HandleStoryEvent(uint32 eventId)
+        {
+            switch (eventId)
+            {
+                case EVENT_CHARGE_BEACH:
+                    ChargeBeach();
+                    break;
+                case EVENT_CLIMB:
+                    March(GetCreature(NPC_GENN), UpTheHill, 0.0f);
+                    March(GetCreature(NPC_JAINA), UpTheHill, 2.0f);
+                    _story.ScheduleEvent(CONVERSATION_CLIFF, 38000);
+                    _story.ScheduleEvent(EVENT_CLIFF_SCENE, 67000);
+                    break;
+                case EVENT_CLIFF_SCENE:
+                    _showingCliff = true;
+                    instance->LoadGrid(King.GetPositionX(), King.GetPositionY());
+                    break;
+                case EVENT_DESCEND:
+                    Dialogue(CONVERSATION_ADVANCE);
+                    March(GetCreature(NPC_GENN), DownToVarian, 0.0f, true);
+                    March(GetCreature(NPC_JAINA), DownToVarian, 2.0f, true);
+                    _story.ScheduleEvent(EVENT_BOMBARDMENT, 3000);
+                    break;
+                case EVENT_BOMBARDMENT:
+                    if (Creature* ship = instance->GetCreature(_commandShip))
+                        ForParticipants([ship](Player* player)
+                        {
+                            if (player->IsAlive() && player->IsWithinDist3d(950.0f, 2325.0f, 45.0f, 140.0f))
+                                ship->CastSpell(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), 222182, true);
+                        });
+
+                    _story.ScheduleEvent(EVENT_BOMBARDMENT, 6000);
+                    break;
+                case EVENT_REINFORCEMENTS:
+                    SendReinforcement();
+                    break;
+                default:
+                    Dialogue(eventId);
+                    break;
+            }
+        }
+
         void Update(uint32 diff) override
         {
             if (!_started || !Participant())
@@ -306,12 +561,7 @@ public:
 
             _story.Update(diff);
             while (uint32 eventId = _story.ExecuteEvent())
-            {
-                if (eventId == EVENT_CHARGE_BEACH)
-                    ChargeBeach();
-                else
-                    Dialogue(eventId);
-            }
+                HandleStoryEvent(eventId);
 
             switch (Step())
             {
@@ -331,6 +581,16 @@ public:
                             arganoth->AI()->DoAction(ACTION_LAND);
                         }
                     break;
+                case FIND_VARIAN:
+                    if (_showingCliff)
+                        ForParticipants([this](Player* player) { PresentCliff(player); });
+                    if (_descending)
+                        ForParticipants([this](Player* player)
+                        {
+                            if (Step() == FIND_VARIAN && player->IsAlive() && player->IsWithinDist3d(&King, 30.0f))
+                                ReachVarian(player);
+                        });
+                    break;
                 default:
                     break;
             }
@@ -347,6 +607,12 @@ public:
         uint8 _spires = 0;
         bool _explained = false;
         bool _landing = false;
+        bool _showingCliff = false;
+        bool _descending = false;
+        GuidUnorderedSet _beachDemons;
+        GuidUnorderedSet _cliffArrivals;
+        ObjectGuid _commandShip;
+        ObjectGuid _reinforcement;
     };
 
     InstanceScript* GetInstanceScript(InstanceMap* map) const override
