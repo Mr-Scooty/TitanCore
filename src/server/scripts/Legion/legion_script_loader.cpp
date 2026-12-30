@@ -42,6 +42,7 @@ void AddSC_instance_broken_shore();
 void AddSC_the_fallen_lion();
 void AddSC_demons_among_us();
 void AddSC_dalaran_karazhan();
+void AddSC_dalaran_siege();
 
 void AddLegionScripts()
 {
@@ -67,4 +68,5 @@ void AddLegionScripts()
     AddSC_the_fallen_lion();
     AddSC_demons_among_us();
     AddSC_dalaran_karazhan();
+    AddSC_dalaran_siege();
 }

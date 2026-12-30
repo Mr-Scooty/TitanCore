@@ -23,6 +23,7 @@
 #include "Map.h"
 #include "MotionMaster.h"
 #include "ObjectMgr.h"
+#include "PhasingHandler.h"
 #include "Player.h"
 #include "QuestDef.h"
 #include "SceneMgr.h"
@@ -39,6 +40,7 @@ namespace
     {
         ZONE_DEADWIND_PASS         = 41,
         GO_DALARAN                 = 246854,
+        PHASE_SIEGE                = 7714,
         NPC_EMISSARY_AULDBRIDGE    = 111109,
         ITEM_DALARAN_HEARTHSTONE   = 140192,
 
@@ -76,6 +78,17 @@ namespace
         map->LoadGrid(CityCenter.GetPositionX(), CityCenter.GetPositionY());
     }
 
+    void RestoreSiege(Player* player)
+    {
+        // Effect 5 of the scene spell refreshes phases on cast only.
+        // Restore the Council and the siege sky after an interrupted scene.
+        if (player->GetMapId() == 0 && player->GetZoneId() == ZONE_DEADWIND_PASS)
+        {
+            PhasingHandler::OnConditionChange(player);
+            player->UpdateAreaDependentAuras(player->GetAreaId());
+        }
+    }
+
     bool VisitingDeadwind(Player const* player)
     {
         return IsMovingDalaran(player) || (player->GetQuestStatus(QUEST_CALLING_OF_THE_COUNCIL) != QUEST_STATUS_NONE &&
@@ -108,6 +121,14 @@ struct go_dalaran_above_karazhan : public GameObjectAI
     {
         // The streets extend well beyond the normal visibility radius.
         go->setActive(true);
+    }
+
+    void UpdateAI(uint32 /*diff*/) override
+    {
+        // The spawn's DB phase is installed after InitializeAI. The guards
+        // and demons have their own phase but need the same floor.
+        if (!go->GetPhaseShift().HasPhase(PHASE_SIEGE))
+            PhasingHandler::AddPhase(go, PHASE_SIEGE, false);
     }
 };
 
@@ -193,6 +214,8 @@ private:
         if (IsMovingDalaran(player) && player->IsAlive() && !player->IsBeingTeleported() &&
             player->GetMapId() == 0 && player->IsWithinDist3d(-11112.04f, -2024.969f, 747.54f, 40.0f))
             player->CastSpell(player, SPELL_TELEPORT_VIEWED, true);
+        else
+            RestoreSiege(player);
     }
 };
 
@@ -269,7 +292,11 @@ public:
 
     void OnLogin(Player* player, bool /*firstLogin*/) override
     {
-        player->RemoveAurasDueToSpell(SPELL_TELEPORT_DALARAN);
+        if (player->HasAura(SPELL_TELEPORT_DALARAN))
+        {
+            player->RemoveAurasDueToSpell(SPELL_TELEPORT_DALARAN);
+            RestoreSiege(player);
+        }
         if (player->GetQuestRewardStatus(QUEST_ILLIDARI_ALLIES) &&
             player->GetQuestStatus(QUEST_IN_THE_BLINK_OF_AN_EYE) == QUEST_STATUS_NONE &&
             player->GetQuestStatus(QUEST_BLINK_PRE_LAUNCH) == QUEST_STATUS_NONE)
