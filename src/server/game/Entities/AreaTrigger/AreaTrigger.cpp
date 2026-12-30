@@ -36,7 +36,6 @@
 #include "Transport.h"
 #include "Unit.h"
 #include "UpdateData.h"
-#include <G3D/AABox.h>
 
 AreaTrigger::AreaTrigger() : WorldObject(false), MapObject(), _aurEff(nullptr),
     _duration(0), _totalDuration(0), _timeSinceCreated(0), _previousCheckOrientation(std::numeric_limits<float>::infinity()),
@@ -308,32 +307,20 @@ void AreaTrigger::SearchUnitInSphere(std::list<Unit*>& targetList)
 
 void AreaTrigger::SearchUnitInBox(std::list<Unit*>& targetList)
 {
-    float extentsX = GetTemplate()->BoxDatas.Extents[0];
-    float extentsY = GetTemplate()->BoxDatas.Extents[1];
-    float extentsZ = GetTemplate()->BoxDatas.Extents[2];
-
     Trinity::AnyUnitInObjectRangeCheck check(this, GetTemplate()->MaxSearchRadius, false);
     Trinity::UnitListSearcher<Trinity::AnyUnitInObjectRangeCheck> searcher(this, targetList, check);
     Cell::VisitAllObjects(this, searcher, GetTemplate()->MaxSearchRadius);
 
-    float halfExtentsX = extentsX / 2.0f;
-    float halfExtentsY = extentsY / 2.0f;
-    float halfExtentsZ = extentsZ / 2.0f;
+    // The extents are given in the trigger's local axes. For an attached
+    // trigger the facing can change on every update (e.g. Beaming Gaze).
+    Position center = GetPosition();
+    if (GetTemplate()->HasFlag(AREATRIGGER_FLAG_HAS_ABSOLUTE_ORIENTATION))
+        center.SetOrientation(0.0f);
 
-    float minX = GetPositionX() - halfExtentsX;
-    float maxX = GetPositionX() + halfExtentsX;
-
-    float minY = GetPositionY() - halfExtentsY;
-    float maxY = GetPositionY() + halfExtentsY;
-
-    float minZ = GetPositionZ() - halfExtentsZ;
-    float maxZ = GetPositionZ() + halfExtentsZ;
-
-    G3D::AABox const box({ minX, minY, minZ }, { maxX, maxY, maxZ });
-
-    targetList.remove_if([&box](Unit* unit) -> bool
+    float const* extents = GetTemplate()->BoxDatas.Extents;
+    targetList.remove_if([&center, extents](Unit* unit)
     {
-        return !box.contains({ unit->GetPositionX(), unit->GetPositionY(), unit->GetPositionZ() });
+        return !unit->IsWithinBox(center, extents[0] * 0.5f, extents[1] * 0.5f, extents[2] * 0.5f);
     });
 }
 
