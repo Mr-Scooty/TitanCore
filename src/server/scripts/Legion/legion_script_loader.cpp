@@ -46,6 +46,7 @@ void AddSC_dalaran_siege();
 void AddSC_archivist_elysiana();
 void AddSC_calling_of_the_council();
 void AddSC_the_diamond_king();
+void AddSC_instance_secrets_of_ulduar();
 
 void AddLegionScripts()
 {
@@ -75,4 +76,5 @@ void AddLegionScripts()
     AddSC_archivist_elysiana();
     AddSC_calling_of_the_council();
     AddSC_the_diamond_king();
+    AddSC_instance_secrets_of_ulduar();
 }
