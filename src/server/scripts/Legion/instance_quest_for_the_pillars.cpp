@@ -18,8 +18,10 @@
 #include "legion_scenario.h"
 #include "Creature.h"
 #include "GameObject.h"
+#include "GameObjectAI.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
+#include "PassiveAI.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "TemporarySummon.h"
@@ -47,7 +49,10 @@ namespace
     {
         CRITERIA_MEET_KHADGAR       = 48024,
         CRITERIA_HEAR_STORY         = 48236,
-        CRITERIA_DISABLE_PROTECTOR  = 53924
+        CRITERIA_DISABLE_PROTECTOR  = 53924,
+        CRITERIA_STAY_WITH_KHADGAR  = 48256,
+        CRITERIA_PROTECTIVE_RUNE    = 48114,
+        CRITERIA_ESCAPE             = 48257
     };
 
     enum KarazhanActors : uint32
@@ -58,7 +63,14 @@ namespace
         NPC_VISION_MEDIVH       = 101285,
         NPC_ECHO_OF_MEDIVH      = 102257,
         NPC_ARCANE_PROTECTOR    = 112535,
-        GO_ARCANE_BARRIER       = 249386
+        NPC_THARZUL             = 102258,
+        NPC_FELBLADE_SENTRY     = 103892,
+        NPC_RAGING_BERSERKER    = 103905,
+        NPC_MARK_KIRIN_TOR      = 101407,
+        NPC_ARCANE_DOOR         = 101413,
+        NPC_BALCONY_PROTECTOR   = 101328,
+        GO_ARCANE_BARRIER       = 249386,
+        GO_GUARDIANS_ARCANUM    = 246020
     };
 
     enum KarazhanSpells : uint32
@@ -67,7 +79,18 @@ namespace
         SPELL_GHOSTLY_VISIONS   = 199612,
         SPELL_ARCANE_CHANNELING = 224243,
         SPELL_GOLEM_ACTIVATION  = 224256,
-        SPELL_FIST_OF_STONE     = 29840
+        SPELL_FIST_OF_STONE     = 29840,
+        SPELL_CAMERA_SHAKE      = 220434,
+        SPELL_FEL_FIRE          = 200090,
+        SPELL_ARCANE_BARRIER    = 189597,
+        SPELL_ARCANE_RUNE       = 199792,
+        SPELL_ARCANE_BEAM       = 199802,
+        SPELL_DEACTIVATE_RUNE   = 199838,
+        SPELL_ACTIVATION_RUNE   = 199840,
+        SPELL_TRAP_SENTRY       = 194124,
+        SPELL_PORTAL            = 200886,
+        SPELL_PORTAL_TELEPORT   = 224316,
+        SPELL_ENTER_LIBRARY     = 202029
     };
 
     enum KarazhanDialogue : uint32
@@ -82,7 +105,15 @@ namespace
         TEXT_LET_US_BEGIN       = 28058,
         SAY_YOUNG_SPY           = 103639,
         SAY_SAFEGUARDS          = 103696,
-        SAY_DEFENSE_MODE        = 13449
+        SAY_DEFENSE_MODE        = 13449,
+        CONVERSATION_COMPROMISED = 1242,
+        CONVERSATION_WAY_CLEAR  = 3489,
+        SAY_HOLD_THEM           = 104827,
+        SAY_SARGERAS            = 104008,
+        SAY_THESE_RUNES         = 121289,
+        YELL_WARDS              = 103683,
+        YELL_THE_BOOK           = 103783,
+        YELL_INTRUDER           = 103673
     };
 
     enum KarazhanEvents : uint32
@@ -97,7 +128,22 @@ namespace
         EVENT_SAFEGUARDS,
         EVENT_ECHO,
         EVENT_ATTACK,
-        EVENT_CHECK_PROTECTOR
+        EVENT_CHECK_PROTECTOR,
+        EVENT_COMPROMISED,
+        EVENT_TREMOR,
+        EVENT_FIRE,
+        EVENT_DEMONS,
+        EVENT_SHIELD,
+        EVENT_STAY_WITH_KHADGAR,
+        EVENT_RETURN_TO_DOOR,
+        EVENT_RUNES,
+        EVENT_HELP,
+        EVENT_UPSTAIRS,
+        EVENT_WARDS,
+        EVENT_PREPARE_BOOK,
+        EVENT_READ_BOOK,
+        EVENT_SENTRY,
+        EVENT_TRAP_SENTRY
     };
 
     constexpr uint32 DATA_BEGIN = 10;
@@ -110,12 +156,15 @@ namespace
         { NPC_VISION_MEDIVH, NPC_VISION_MEDIVH },
         { NPC_ECHO_OF_MEDIVH, NPC_ECHO_OF_MEDIVH },
         { NPC_ARCANE_PROTECTOR, NPC_ARCANE_PROTECTOR },
+        { NPC_THARZUL, NPC_THARZUL },
+        { NPC_BALCONY_PROTECTOR, NPC_BALCONY_PROTECTOR },
         { 0, 0 }
     };
 
     ObjectData const Objects[] =
     {
         { GO_ARCANE_BARRIER, GO_ARCANE_BARRIER },
+        { GO_GUARDIANS_ARCANUM, GO_GUARDIANS_ARCANUM },
         { 0, 0 }
     };
 
@@ -143,6 +192,23 @@ namespace
     };
 
     Position const ProtectorSpawn = { 1842.14f, 2246.86f, 79.98f, 1.95f };
+
+    Position const ToBalcony[] =
+    {
+        { 1850.0f, 2254.6f, 79.98f },
+        { 1855.3f, 2249.9f, 79.98f },
+        { 1862.4f, 2246.4f, 79.98f },
+        { 1864.9f, 2241.7f, 79.98f },
+        { 1865.8f, 2240.0f, 81.50f },
+        { 1869.9f, 2232.3f, 85.80f },
+        { 1871.2f, 2232.8f, 87.90f },
+        { 1872.3f, 2242.7f, 93.90f },
+        { 1874.5f, 2261.3f, 93.90f },
+        { 1874.8f, 2264.1f, 92.60f }
+    };
+
+    Position const OperaPortal = { 1888.09f, 2450.82f, 114.56f, 5.52f };
+    Position const Library = { 1619.32f, 2374.25f, 232.01f, 5.38f };
 
     bool HasMission(Player const* player)
     {
@@ -179,13 +245,31 @@ public:
                 case NPC_VISION_KHADGAR:
                 case NPC_VISION_MEDIVH:
                 case NPC_ECHO_OF_MEDIVH:
+                case NPC_THARZUL:
                     creature->setActive(true);
                     creature->SetReactState(REACT_PASSIVE);
                     creature->SetVisible(false);
                     break;
+                case NPC_MARK_KIRIN_TOR:
+                    (creature->GetPositionY() > 2250.0f ? _leftMark : _rightMark) = creature->GetGUID();
+                    creature->SetVisible(false);
+                    break;
+                case NPC_BALCONY_PROTECTOR:
+                    creature->SetReactState(REACT_PASSIVE);
+                    creature->SetStandState(UNIT_STAND_STATE_KNEEL);
+                    break;
                 default:
                     break;
             }
+        }
+
+        void OnGameObjectCreate(GameObject* object) override
+        {
+            StoryScenario::OnGameObjectCreate(object);
+            if (object->GetEntry() == GO_GUARDIANS_ARCANUM)
+                object->ApplyModFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE, !_bookReady);
+            else if (object->GetEntry() == GO_ARCANE_BARRIER && _open)
+                object->SetGoState(GO_STATE_ACTIVE);
         }
 
         void SetGuidData(uint32 type, ObjectGuid guid) override
@@ -235,7 +319,63 @@ public:
             {
                 _events.CancelEvent(EVENT_CHECK_PROTECTOR);
                 Credit(CRITERIA_DISABLE_PROTECTOR);
+                _events.ScheduleEvent(EVENT_COMPROMISED, 1100);
             }
+        }
+
+        void ProcessEvent(WorldObject* object, uint32 eventId) override
+        {
+            Player* player = Participant();
+            if (!HasMission(player))
+                return;
+
+            if (eventId == CRITERIA_PROTECTIVE_RUNE && Step() == STEP_BREAKING_IN)
+            {
+                // The channel has one periodic tick at eight seconds. Stopping
+                // the spell before that tick must leave both runes intact.
+                Creature* mark = instance->GetCreature(_rightMark);
+                if (!mark || !mark->HasFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK) ||
+                    !player->IsWithinDistInMap(mark, INTERACTION_DISTANCE) || !player->HasAura(SPELL_DEACTIVATE_RUNE))
+                    return;
+
+                mark->RemoveFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+                mark->SetVisible(false);
+                if (Creature* left = instance->GetCreature(_leftMark))
+                    left->SetVisible(false);
+                if (Creature* khadgar = GetCreature(NPC_KHADGAR))
+                    khadgar->RemoveAurasDueToSpell(SPELL_ARCANE_CHANNELING);
+                if (GameObject* door = GetGameObject(GO_ARCANE_BARRIER))
+                    door->SetGoState(GO_STATE_ACTIVE);
+
+                _open = true;
+                Credit(eventId, player);
+                _events.ScheduleEvent(EVENT_UPSTAIRS, 600);
+            }
+            else if (eventId == CRITERIA_ESCAPE && Step() == STEP_WISPED_AWAY && object == player &&
+                player->IsWithinDist3d(&Library, 12.0f))
+            {
+                Credit(eventId, player);
+                _checkpoint = 5667;
+                instance->GetInstanceScenario()->SetCheckpoint(_checkpoint);
+            }
+        }
+
+        void CheckFlight(Player* player)
+        {
+            if (!_bookReady || player->IsBeingTeleported() || player->IsInFlight())
+                return;
+
+            // Flight 5913 ends in midair above the Opera Hall. The taxi node
+            // itself points at the far side of the portal (also used by
+            // instant taxis), in the Guardian's Library.
+            if (player->IsWithinDist3d(&OperaPortal, 15.0f))
+            {
+                player->CleanupAfterTaxiFlight();
+                player->CastSpell(player, SPELL_PORTAL_TELEPORT, true);
+                player->NearTeleportTo(Library);
+            }
+            else if (player->IsWithinDist3d(&Library, 12.0f))
+                player->CastSpell(player, SPELL_ENTER_LIBRARY, true);
         }
 
         void Update(uint32 diff) override
@@ -243,6 +383,9 @@ public:
             Player* player = Participant();
             if (!HasMission(player))
                 return;
+
+            if (Step() == STEP_WISPED_AWAY)
+                CheckFlight(player);
 
             Creature* khadgar = GetCreature(NPC_KHADGAR);
             if (!khadgar)
@@ -259,7 +402,10 @@ public:
 
             _events.Update(diff);
             while (uint32 eventId = _events.ExecuteEvent())
-                HandleEvent(eventId, player, khadgar);
+                if (eventId >= EVENT_COMPROMISED)
+                    HandleInvasion(eventId, player, khadgar);
+                else
+                    HandleEvent(eventId, player, khadgar);
         }
 
         void HandleEvent(uint32 eventId, Player* player, Creature* khadgar)
@@ -375,10 +521,183 @@ public:
             }
         }
 
+        void Visual(Position const& position, uint32 spell, uint32 duration = 0)
+        {
+            if (TempSummon* focus = instance->SummonCreature(NPC_ARCANE_DOOR, position, nullptr, duration))
+            {
+                focus->SetTempSummonType(duration ? TEMPSUMMON_TIMED_DESPAWN : TEMPSUMMON_MANUAL_DESPAWN);
+                focus->SetDisplayId(11686);
+                focus->SetDisableGravity(true);
+                focus->CastSpell(focus, spell, true);
+            }
+        }
+
+        void StormTheStairs()
+        {
+            if (Creature* demon = GetCreature(NPC_THARZUL))
+                demon->SetVisible(true);
+            Dialogue(CONVERSATION_WAY_CLEAR);
+
+            // Four files climb from the first landing and pile up below
+            // Khadgar's shield. Leave enough room for the player to return.
+            for (uint32 row = 0; row < 5; ++row)
+                for (uint32 column = 0; column < 4; ++column)
+                {
+                    float offset = 2.6f * column - 3.9f;
+                    Position start(1788.7f - 1.8f * row, 2293.8f + 0.18f * row + offset, 66.8f, 6.18f);
+                    uint32 entry = (row + column) % 2 ? NPC_FELBLADE_SENTRY : NPC_RAGING_BERSERKER;
+                    if (TempSummon* demon = instance->SummonCreature(entry, start, nullptr))
+                    {
+                        demon->SetReactState(REACT_PASSIVE);
+                        Position const rush[] =
+                        {
+                            start,
+                            { 1789.6f, 2293.8f + offset, 66.8f },
+                            { 1806.0f - row * 1.8f, 2292.0f + offset + row * 0.18f, 78.0f - row * 1.2f }
+                        };
+                        demon->GetMotionMaster()->MoveSmoothPath(1, rush, std::size(rush), false);
+                        demon->SetUInt32Value(UNIT_NPC_EMOTESTATE, EMOTE_STATE_READY2H);
+                    }
+                }
+        }
+
+        void HandleInvasion(uint32 eventId, Player* player, Creature* khadgar)
+        {
+            switch (eventId)
+            {
+                case EVENT_COMPROMISED:
+                    Dialogue(CONVERSATION_COMPROMISED);
+                    _events.ScheduleEvent(EVENT_TREMOR, 9700);
+                    break;
+                case EVENT_TREMOR:
+                    player->CastSpell(player, SPELL_CAMERA_SHAKE, true);
+                    khadgar->SetWalk(false);
+                    khadgar->GetMotionMaster()->MovePoint(3, 1825.6f, 2284.0f, 79.98f, false);
+                    _events.ScheduleEvent(EVENT_FIRE, 5050);
+                    break;
+                case EVENT_FIRE:
+                    if (!player->IsWithinDist3d(1814.0f, 2291.0f, 80.0f, 28.0f))
+                    {
+                        _events.ScheduleEvent(EVENT_FIRE, 500);
+                        break;
+                    }
+                    player->CastSpell(player, SPELL_CAMERA_SHAKE, true);
+                    for (int i = -2; i <= 2; ++i)
+                        Visual({ 1808.0f, 2291.7f + i * 2.2f, 79.30f }, SPELL_FEL_FIRE, 6000);
+                    _events.ScheduleEvent(EVENT_DEMONS, 1600);
+                    break;
+                case EVENT_DEMONS:
+                    StormTheStairs();
+                    khadgar->GetMotionMaster()->MovePoint(4, 1814.0f, 2291.1f, 79.98f, false);
+                    _events.ScheduleEvent(EVENT_SHIELD, 2200);
+                    break;
+                case EVENT_SHIELD:
+                    khadgar->CastSpell(khadgar, SPELL_ARCANE_CHANNELING, true);
+                    Visual({ 1808.8f, 2291.7f, 79.98f, 3.04f }, SPELL_ARCANE_BARRIER);
+                    _events.ScheduleEvent(EVENT_STAY_WITH_KHADGAR, 4500);
+                    break;
+                case EVENT_STAY_WITH_KHADGAR:
+                    if (!player->IsWithinDistInMap(khadgar, 18.0f))
+                    {
+                        _events.ScheduleEvent(EVENT_STAY_WITH_KHADGAR, 500);
+                        break;
+                    }
+                    khadgar->RemoveAurasDueToSpell(SPELL_ARCANE_CHANNELING);
+                    khadgar->Say(SAY_HOLD_THEM, player);
+                    Credit(CRITERIA_STAY_WITH_KHADGAR, player);
+                    _events.ScheduleEvent(EVENT_RETURN_TO_DOOR, 1500);
+                    break;
+                case EVENT_RETURN_TO_DOOR:
+                    khadgar->GetMotionMaster()->MovePoint(5, 1850.0f, 2254.6f, 79.98f, false);
+                    _events.ScheduleEvent(EVENT_RUNES, 7700);
+                    break;
+                case EVENT_RUNES:
+                    for (ObjectGuid guid : { _leftMark, _rightMark })
+                        if (Creature* mark = instance->GetCreature(guid))
+                        {
+                            mark->SetVisible(true);
+                            mark->CastSpell(mark, SPELL_ARCANE_RUNE, true);
+                        }
+                    khadgar->Say(SAY_SARGERAS, player);
+                    _events.ScheduleEvent(EVENT_HELP, 7100);
+                    break;
+                case EVENT_HELP:
+                    khadgar->Say(SAY_THESE_RUNES, player);
+                    if (Creature* left = instance->GetCreature(_leftMark))
+                    {
+                        khadgar->SetFacingToObject(left);
+                        khadgar->CastSpell(left, SPELL_ARCANE_BEAM, true);
+                        khadgar->CastSpell(khadgar, SPELL_ARCANE_CHANNELING, true);
+                    }
+                    if (Creature* right = instance->GetCreature(_rightMark))
+                    {
+                        right->CastSpell(right, SPELL_ACTIVATION_RUNE, true);
+                        right->SetFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+                    }
+                    break;
+                case EVENT_UPSTAIRS:
+                    khadgar->GetMotionMaster()->MoveSmoothPath(6, ToBalcony, std::size(ToBalcony), false);
+                    _events.ScheduleEvent(EVENT_WARDS, 9400);
+                    break;
+                case EVENT_WARDS:
+                    if (!player->IsWithinDistInMap(khadgar, 24.0f) || player->GetPositionZ() < 90.0f)
+                    {
+                        _events.ScheduleEvent(EVENT_WARDS, 500);
+                        break;
+                    }
+                    khadgar->Yell(YELL_WARDS, player);
+                    khadgar->GetMotionMaster()->MovePoint(7, 1871.7f, 2267.4f, 92.18f, false);
+                    _events.ScheduleEvent(EVENT_PREPARE_BOOK, 2700);
+                    break;
+                case EVENT_PREPARE_BOOK:
+                    if (GameObject* book = GetGameObject(GO_GUARDIANS_ARCANUM))
+                        khadgar->SetFacingToObject(book);
+                    khadgar->CastSpell(khadgar, SPELL_ARCANE_CHANNELING, true);
+                    _events.ScheduleEvent(EVENT_READ_BOOK, 4500);
+                    break;
+                case EVENT_READ_BOOK:
+                    khadgar->Yell(YELL_THE_BOOK, player);
+                    khadgar->RemoveAurasDueToSpell(SPELL_ARCANE_CHANNELING);
+                    if (GameObject* book = GetGameObject(GO_GUARDIANS_ARCANUM))
+                    {
+                        book->RemoveFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE);
+                        Visual(book->GetPosition(), SPELL_ACTIVATION_RUNE);
+                    }
+                    Visual(OperaPortal, SPELL_PORTAL);
+                    _bookReady = true;
+                    _events.ScheduleEvent(EVENT_SENTRY, 1900);
+                    break;
+                case EVENT_SENTRY:
+                    if (Creature* guard = GetCreature(NPC_BALCONY_PROTECTOR))
+                    {
+                        guard->SetStandState(UNIT_STAND_STATE_STAND);
+                        guard->CastSpell(guard, SPELL_GOLEM_ACTIVATION, true);
+                        guard->Yell(YELL_INTRUDER, player);
+                        guard->GetMotionMaster()->MovePoint(1, 1875.2f, 2272.4f, 92.18f, false);
+                    }
+                    _events.ScheduleEvent(EVENT_TRAP_SENTRY, 2000);
+                    break;
+                case EVENT_TRAP_SENTRY:
+                    if (Creature* guard = GetCreature(NPC_BALCONY_PROTECTOR))
+                    {
+                        khadgar->SetFacingToObject(guard);
+                        khadgar->CastSpell(guard, SPELL_ARCANE_BEAM, true);
+                        guard->CastSpell(guard, SPELL_TRAP_SENTRY, true);
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+
     private:
         EventMap _events;
+        ObjectGuid _leftMark;
+        ObjectGuid _rightMark;
         uint32 _checkpoint = 5280;
         bool _started = false;
+        bool _open = false;
+        bool _bookReady = false;
     };
 
     InstanceScript* GetInstanceScript(InstanceMap* map) const override
@@ -450,9 +769,44 @@ private:
     uint32 _fistTimer = 0;
 };
 
+struct npc_mark_of_the_kirin_tor : public PassiveAI
+{
+    explicit npc_mark_of_the_kirin_tor(Creature* creature) : PassiveAI(creature) { }
+
+    void OnSpellClick(Unit* clicker, bool& result) override
+    {
+        Player* player = clicker->ToPlayer();
+        if (!HasMission(player) || player->IsInCombat() || !player->IsWithinDistInMap(me, INTERACTION_DISTANCE) ||
+            !me->HasFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK) || player->HasAura(SPELL_DEACTIVATE_RUNE))
+            return;
+
+        if (InstanceScript* story = me->GetInstanceScript())
+            if (story->GetData(DATA_STORY_STEP) == STEP_BREAKING_IN)
+            {
+                player->CastSpell(player, SPELL_DEACTIVATE_RUNE, false);
+                result = true;
+            }
+    }
+};
+
+struct go_guardians_arcanum : public GameObjectAI
+{
+    explicit go_guardians_arcanum(GameObject* object) : GameObjectAI(object) { }
+
+    bool GossipHello(Player* player, bool /*isUse*/) override
+    {
+        InstanceScript* story = go->GetInstanceScript();
+        return !story || story->GetData(DATA_STORY_STEP) != STEP_WISPED_AWAY || !HasMission(player) ||
+            player->IsInCombat() || player->IsInFlight() || go->HasFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE) ||
+            !player->IsWithinDistInMap(go, INTERACTION_DISTANCE);
+    }
+};
+
 void AddSC_instance_quest_for_the_pillars()
 {
     new instance_quest_for_the_pillars();
     new npc_karazhan_scenario_khadgar();
     RegisterCreatureAI(npc_karazhan_scenario_protector);
+    RegisterCreatureAI(npc_mark_of_the_kirin_tor);
+    RegisterGameObjectAI(go_guardians_arcanum);
 }
