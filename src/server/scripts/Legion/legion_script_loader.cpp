@@ -44,6 +44,7 @@ void AddSC_demons_among_us();
 void AddSC_dalaran_karazhan();
 void AddSC_dalaran_siege();
 void AddSC_archivist_elysiana();
+void AddSC_calling_of_the_council();
 
 void AddLegionScripts()
 {
@@ -71,4 +72,5 @@ void AddLegionScripts()
     AddSC_dalaran_karazhan();
     AddSC_dalaran_siege();
     AddSC_archivist_elysiana();
+    AddSC_calling_of_the_council();
 }
