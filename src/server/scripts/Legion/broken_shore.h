@@ -67,6 +67,8 @@ namespace BrokenShore
         SPELL_STAGE_THREE_PORT   = 181546,
         SPELL_STAGE_THREE_DONE   = 181678,
         SPELL_PORTAL_DESPAWN     = 183842,
+        SPELL_SUMMON_ICE         = 220571,
+        SPELL_FEL_CHAINS         = 186589,
         SPELL_BROKEN_SHORE_END   = 208513,
         SPELL_RETURN_TO_SKYFIRE  = 208514
     };
@@ -131,6 +133,17 @@ namespace BrokenShore
         NPC_DARK_WORSHIPPER      = 110616,
         NPC_SHADOWSWORN_HARBINGER = 110617,
         NPC_TIRION               = 91951,
+        NPC_VOLJIN               = 90708,
+        NPC_SYLVANAS             = 90709,
+        NPC_BAINE                = 90710,
+        NPC_THRALL               = 90711,
+        NPC_EARTHEN_RING_SHAMAN  = 90712,
+        NPC_DARK_RANGER          = 112920,
+        NPC_DARKSPEAR_HEADHUNTER = 93704,
+        NPC_THUNDER_BLUFF_BRAVE  = 97525,
+        NPC_FEL_LAVA             = 113129,
+        NPC_KROSUS_SENTRY        = 113130,
+        NPC_KROSUS_FELBLAZE      = 113131,
         NPC_KROSUS               = 90544,
         NPC_GULDAN               = 94276
     };
@@ -138,7 +151,8 @@ namespace BrokenShore
     enum Actions : int32
     {
         ACTION_LAND = 1,
-        ACTION_RESCUE
+        ACTION_RESCUE,
+        ACTION_TIRION
     };
 
     enum Data : uint32
@@ -166,6 +180,13 @@ namespace BrokenShore
         CONVERSATION_INFERNALS   = 1050,
         CONVERSATION_CRUSADE     = 1750,
         CONVERSATION_REGROUP     = 1751,
+        CONVERSATION_THE_HIGHLORD = 1788,
+        CONVERSATION_FORDRING     = 1794,
+        CONVERSATION_KROSUS_75    = 3581,
+        CONVERSATION_KROSUS_50    = 3582,
+        CONVERSATION_KROSUS_25    = 3583,
+        CONVERSATION_KROSUS_DIES  = 3584,
+        CONVERSATION_THE_RIDGE    = 3585,
         CONVERSATION_SECOND_SPIRE = 2865
     };
 
@@ -181,6 +202,7 @@ namespace BrokenShore
         GO_PORTAL_THREE     = 254017,
         GO_PORTAL_FOUR      = 254018,
         GO_LEGION_CAGE      = 240535,
+        GO_ICE_BRIDGE       = 242549,
         GO_LEGION_CAGE_PATH = 248819
     };
 

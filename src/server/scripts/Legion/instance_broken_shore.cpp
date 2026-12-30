@@ -48,7 +48,12 @@ namespace
         EVENT_BOMBARDMENT,
         EVENT_REINFORCEMENTS,
         EVENT_TO_THE_CRUSADE,
-        EVENT_RESCUE
+        EVENT_RESCUE,
+        EVENT_MEKKATORQUE,
+        EVENT_FREEZE,
+        EVENT_BRIDGE,
+        EVENT_TO_TIRION,
+        EVENT_SECOND_BRIDGE
     };
 
     Position const Portal = { 1241.09f, 2442.19f, 44.02f, 3.002f };
@@ -106,6 +111,31 @@ namespace
         { 1107.000f, 2328.000f, 20.142f }
     };
 
+    Position const ToTheHighlord[] =
+    {
+        { 1411.494f, 2138.072f, 21.879f },
+        { 1413.248f, 2132.334f, 22.399f },
+        { 1414.710f, 2127.552f, 22.999f },
+        { 1416.464f, 2121.815f, 25.389f },
+        { 1418.219f, 2116.077f, 28.809f },
+        { 1419.973f, 2110.339f, 31.609f },
+        { 1421.727f, 2104.601f, 33.509f },
+        { 1424.358f, 2095.994f, 35.809f },
+        { 1426.990f, 2087.388f, 37.209f },
+        { 1428.744f, 2081.650f, 37.609f },
+        { 1431.359f, 2067.006f, 37.224f },
+        { 1434.496f, 2049.433f, 34.739f },
+        { 1446.000f, 1985.000f, 28.356f },
+        { 1444.286f, 1980.143f, 26.097f },
+        { 1440.000f, 1968.000f, 27.063f },
+        { 1491.000f, 1917.000f, 35.472f },
+        { 1503.000f, 1896.000f, 38.407f },
+        { 1503.000f, 1887.000f, 39.031f },
+        { 1494.000f, 1878.000f, 37.904f },
+        { 1491.000f, 1821.000f, 37.398f },
+        { 1487.000f, 1807.000f, 37.345f }
+    };
+
     ObjectData const Actors[] =
     {
         { NPC_ARGANOTH, NPC_ARGANOTH },
@@ -113,6 +143,8 @@ namespace
         { NPC_JAINA, NPC_JAINA },
         { NPC_VARIAN, NPC_VARIAN },
         { NPC_MEKKATORQUE, NPC_MEKKATORQUE },
+        { NPC_SYLVANAS, NPC_SYLVANAS },
+        { NPC_THRALL, NPC_THRALL },
         { NPC_TIRION, NPC_TIRION },
         { NPC_KROSUS, NPC_KROSUS },
         { NPC_GULDAN, NPC_GULDAN },
@@ -159,6 +191,11 @@ public:
                 case NPC_JAINA:
                 case NPC_VARIAN:
                 case NPC_MEKKATORQUE:
+                case NPC_SYLVANAS:
+                case NPC_THRALL:
+                case NPC_TIRION:
+                case NPC_KROSUS:
+                case NPC_GULDAN:
                     creature->setActive(true);
                     break;
                 case NPC_COMMAND_SHIP:
@@ -238,6 +275,15 @@ public:
                 case RAZE_THE_BLACK_CITY:
                     if (unit->GetPositionY() < 2380.0f)
                         RazeCity(unit);
+                    break;
+                case KROSUS:
+                    if (unit->GetEntry() == NPC_KROSUS)
+                    {
+                        _story.Reset();
+                        Credit(KILL_KROSUS);
+                        Dialogue(CONVERSATION_KROSUS_DIES);
+                        _story.ScheduleEvent(EVENT_SECOND_BRIDGE, 11687);
+                    }
                     break;
                 default:
                     break;
@@ -427,6 +473,9 @@ public:
             leader->CombatStop(true);
             leader->DeleteThreatList();
             leader->GetMotionMaster()->Clear();
+            // A delayed restore of the caster's old facing starts a new,
+            // stationary spline and would interrupt the march over the ice.
+            leader->DoNotReacquireTarget();
 
             std::array<Position, N> path;
             for (std::size_t i = 0; i < N; ++i)
@@ -470,6 +519,8 @@ public:
             if (type == DATA_CITY_ARRIVAL && _showingCity && _cityArrivals.insert(guid).second)
             {
                 player->CastSpell(player, SPELL_STAGE_THREE_PORT, true);
+                if (!_atChasm)
+                    ReachChasm();
                 return;
             }
 
@@ -624,12 +675,79 @@ public:
         void PresentCity(Player* player)
         {
             if (!player->IsAlive() || !OnMission(player) || player->IsBeingTeleported() ||
-                player->GetSceneMgr().GetActiveSceneCount(PACKAGE_BLACK_CITY) || _cityArrivals.count(player->GetGUID()))
+                player->GetSceneMgr().GetActiveSceneCount(PACKAGE_BLACK_CITY))
                 return;
+
+            if (_cityArrivals.count(player->GetGUID()))
+            {
+                // A death before crossing the bridge still releases at 5025.
+                if (player->IsWithinDist3d(1094.9f, 2350.73f, 19.96f, 5.0f))
+                    player->CastSpell(player, SPELL_STAGE_THREE_PORT, true);
+                return;
+            }
 
             player->ExitVehicle();
             player->CombatStopWithPets(true);
             player->CastSpell(player, SPELL_STAGE_THREE_SCENE, true);
+        }
+
+        void ReachChasm()
+        {
+            _atChasm = true;
+            instance->LoadGrid(1411.5f, 2138.0f);
+            instance->LoadGrid(1494.6f, 1750.5f);
+            instance->LoadGrid(1427.3f, 1776.2f);
+            uint32 rank = 0;
+            for (uint32 entry : { NPC_JAINA, NPC_MEKKATORQUE, NPC_VARIAN, NPC_GENN })
+                if (Creature* leader = GetCreature(entry))
+                {
+                    leader->SetReactState(REACT_PASSIVE);
+                    leader->CombatStop(true);
+                    leader->DeleteThreatList();
+                    leader->GetMotionMaster()->Clear();
+                    Position start(1409.0f + rank * 2.0f, 2143.0f + rank, 21.8f, 5.0f);
+                    leader->SetHomePosition(start);
+                    leader->NearTeleportTo(start);
+                    ++rank;
+                }
+
+            if (Creature* guldan = GetCreature(NPC_GULDAN))
+                if (Creature* tirion = GetCreature(NPC_TIRION))
+                    guldan->CastSpell(tirion, SPELL_FEL_CHAINS, true);
+
+            _story.ScheduleEvent(EVENT_MEKKATORQUE, 3200);
+            _story.ScheduleEvent(EVENT_FREEZE, 5200);
+            _story.ScheduleEvent(EVENT_BRIDGE, 11200);
+            _story.ScheduleEvent(EVENT_TO_TIRION, 14200);
+        }
+
+        void CreateBridge(Position const& location)
+        {
+            if (Creature* jaina = GetCreature(NPC_JAINA))
+            {
+                jaina->RemoveAurasDueToSpell(SPELL_SUMMON_ICE);
+                jaina->SummonGameObject(GO_ICE_BRIDGE, location,
+                    QuaternionData::fromEulerAnglesZYX(location.GetOrientation(), 0.0f, 0.0f), DAY);
+            }
+        }
+
+        void FindTirion(Player* player)
+        {
+            if (!player->IsAlive() || !_cityArrivals.count(player->GetGUID()))
+                return;
+
+            if (player->GetPositionY() < 2078.0f && player->GetPositionZ() > 18.0f)
+                instance->GetInstanceScenario()->SetCheckpoint(5026);
+
+            if (!player->IsWithinDist3d(1485.0f, 1815.0f, 37.34f, 37.0f))
+                return;
+
+            if (Creature* krosus = GetCreature(NPC_KROSUS))
+            {
+                Credit(LOCATE_TIRION, player);
+                Dialogue(CONVERSATION_THE_HIGHLORD);
+                krosus->AI()->DoAction(ACTION_TIRION);
+            }
         }
 
         void HandleStoryEvent(uint32 eventId)
@@ -676,6 +794,33 @@ public:
                     break;
                 case EVENT_RESCUE:
                     FreeScouts();
+                    break;
+                case EVENT_MEKKATORQUE:
+                    if (Creature* mekkatorque = GetCreature(NPC_MEKKATORQUE))
+                        mekkatorque->Say(99233);
+                    break;
+                case EVENT_FREEZE:
+                    if (Creature* jaina = GetCreature(NPC_JAINA))
+                    {
+                        jaina->Say(99234);
+                        jaina->CastSpell(jaina, SPELL_SUMMON_ICE, true);
+                    }
+                    break;
+                case EVENT_BRIDGE:
+                    CreateBridge({ 1420.85f, 2107.47f, 21.659f, 1.8675f });
+                    break;
+                case EVENT_TO_TIRION:
+                    March(GetCreature(NPC_VARIAN), ToTheHighlord, 0.0f);
+                    March(GetCreature(NPC_JAINA), ToTheHighlord, 1.5f);
+                    March(GetCreature(NPC_GENN), ToTheHighlord, -1.5f);
+                    March(GetCreature(NPC_MEKKATORQUE), ToTheHighlord, 3.0f);
+                    break;
+                case EVENT_SECOND_BRIDGE:
+                    if (Creature* jaina = GetCreature(NPC_JAINA))
+                    {
+                        jaina->SetFacingTo(5.17f);
+                        jaina->CastSpell(jaina, SPELL_SUMMON_ICE, true);
+                    }
                     break;
                 default:
                     Dialogue(eventId);
@@ -733,7 +878,12 @@ public:
                         _showingCity = true;
                         instance->GetInstanceScenario()->SetCheckpoint(5025);
                     }
-                    ForParticipants([this](Player* player) { PresentCity(player); });
+                    ForParticipants([this](Player* player)
+                    {
+                        PresentCity(player);
+                        if (_atChasm && Step() == THE_HIGHLORD)
+                            FindTirion(player);
+                    });
                     break;
                 default:
                     break;
@@ -756,6 +906,7 @@ public:
         GuidUnorderedSet _beachDemons;
         GuidUnorderedSet _cliffArrivals;
         bool _showingCity = false;
+        bool _atChasm = false;
         GuidUnorderedSet _cityArrivals;
         ObjectGuid _commandShip;
         ObjectGuid _reinforcement;

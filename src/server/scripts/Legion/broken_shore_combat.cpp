@@ -253,6 +253,7 @@ struct npc_broken_shore_demon : public ScriptedAI
                     break;
                 case NPC_FEL_LORD_ZARDAK:
                 case NPC_BURNING_SENTRY:
+                case NPC_KROSUS_SENTRY:
                     DoCastAOE(SPELL_FEL_ERUPTION);
                     break;
                 case NPC_EREDAR_CHAOS_GUARD:
@@ -308,6 +309,14 @@ private:
 struct npc_broken_shore_alliance : public ScriptedAI
 {
     explicit npc_broken_shore_alliance(Creature* creature) : ScriptedAI(creature) { }
+
+    void AttackStart(Unit* target) override
+    {
+        if (target && target->GetEntry() == NPC_KROSUS)
+            AttackStartNoMove(target);
+        else
+            ScriptedAI::AttackStart(target);
+    }
 
     void Reset() override
     {

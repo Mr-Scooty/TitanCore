@@ -22,7 +22,7 @@
 
 namespace
 {
-    void RegisterShipModel(uint32 displayId, int32 fileDataId, char const* name)
+    void RegisterLegionModel(uint32 displayId, int32 fileDataId, char const* name)
     {
         GameObjectDisplayInfoEntry const* display = sGameObjectDisplayInfoStore.LookupEntry(displayId);
         if (display && display->FileDataID == fileDataId)
@@ -36,17 +36,21 @@ void AddSC_stormwind_harbor();
 void AddSC_broken_shore();
 void AddSC_broken_shore_combat();
 void AddSC_broken_shore_city();
+void AddSC_broken_shore_krosus();
 void AddSC_instance_broken_shore();
 
 void AddLegionScripts()
 {
-    RegisterShipModel(12843, 652526, "Transport_Alliance_Battleship.wmo");
-    RegisterShipModel(18022, 774028, "Transport_Alliance_Battleship_Sunken.wmo");
-    RegisterShipModel(28177, 1139872, "7An_Alliancegunship.wmo");
+    RegisterLegionModel(12843, 652526, "Transport_Alliance_Battleship.wmo");
+    RegisterLegionModel(18022, 774028, "Transport_Alliance_Battleship_Sunken.wmo");
+    RegisterLegionModel(28177, 1139872, "7An_Alliancegunship.wmo");
+    RegisterLegionModel(30511, 1268731, "7Lg_Legion_Gatewaysmall01_Noblending.wmo");
+    RegisterLegionModel(36419, 1444291, "File001609C3.xxx");
 
     AddSC_stormwind_harbor();
     AddSC_broken_shore();
     AddSC_broken_shore_combat();
     AddSC_broken_shore_city();
+    AddSC_broken_shore_krosus();
     AddSC_instance_broken_shore();
 }
