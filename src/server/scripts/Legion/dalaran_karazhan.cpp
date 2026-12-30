@@ -16,13 +16,17 @@
  */
 
 #include "legion_intro.h"
+#include "dalaran_dialogue.h"
 #include "Conversation.h"
 #include "Creature.h"
 #include "GameObject.h"
 #include "GameObjectAI.h"
+#include "Item.h"
 #include "Map.h"
 #include "MotionMaster.h"
+#include "ObjectAccessor.h"
 #include "ObjectMgr.h"
+#include "PassiveAI.h"
 #include "PhasingHandler.h"
 #include "Player.h"
 #include "QuestDef.h"
@@ -30,6 +34,8 @@
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "ScriptMgr.h"
+#include "SpellScript.h"
+#include "TaskScheduler.h"
 #include "TemporarySummon.h"
 
 using namespace LegionIntro;
@@ -42,18 +48,26 @@ namespace
         GO_DALARAN                 = 246854,
         PHASE_SIEGE                = 7714,
         NPC_EMISSARY_AULDBRIDGE    = 111109,
+        NPC_ANOMALOUS_ENERGY       = 113919,
         ITEM_DALARAN_HEARTHSTONE   = 140192,
+        ITEM_ANOMALY_CRYSTAL       = 141411,
 
         SPELL_PORTAL_TO_DEADWIND   = 228327,
         SPELL_PORTAL_TO_ISLES      = 225203,
         SPELL_TELEPORT_DALARAN     = 225925,
         SPELL_TELEPORT_VIEWED      = 227857,
+        SPELL_RECALL_SIEGE         = 232604,
         SCENE_TELEPORT_DALARAN     = 1728,
 
         MENU_KHADGAR               = 20457,
         TEXT_BEGIN_TELEPORT        = 30756,
         TEXT_PREPARATIONS          = 30619,
+        CONVERSATION_CITY_UNDER_SIEGE = 3827,
         CONVERSATION_AULDBRIDGE    = 3784,
+        SAY_KARAZHAN               = 122906,
+        SAY_EXAMINE_TOME           = 122907,
+        SAY_AN_IDEA                = 122908,
+        SAY_WHEN_READY             = 122980,
         SAY_GOOD_LUCK              = 123009
     };
 
@@ -156,10 +170,110 @@ struct go_stormwind_portal_to_dalaran : public GameObjectAI
     }
 };
 
+class q_dalaran_under_siege : public QuestScript
+{
+public:
+    q_dalaran_under_siege() : QuestScript("q_dalaran_under_siege") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* quest, QuestStatus oldStatus, QuestStatus newStatus) override
+    {
+        if (quest->GetQuestId() != QUEST_CITY_UNDER_SIEGE)
+            return;
+
+        if (oldStatus == QUEST_STATUS_NONE && newStatus == QUEST_STATUS_INCOMPLETE)
+            Conversation::CreateConversation(CONVERSATION_CITY_UNDER_SIEGE, player, player->GetPosition(), { player->GetGUID() });
+        else if (newStatus == QUEST_STATUS_NONE)
+            player->RemoveAurasDueToSpell(SPELL_RECALL_SIEGE);
+    }
+};
+
+// 227039 - The small, stable orbs use a separate creature entry. Only
+// the larger, unstable energies can be neutralized with the quest item.
+class spell_neutralize_anomalous_energies : public SpellScript
+{
+    PrepareSpellScript(spell_neutralize_anomalous_energies);
+
+    bool CanNeutralize(Unit* target)
+    {
+        Player* player = GetCaster()->ToPlayer();
+        return player && GetCastItem() && GetCastItem()->GetEntry() == ITEM_ANOMALY_CRYSTAL &&
+            player->GetQuestStatus(QUEST_ANOMALOUS_ANOMALIES) == QUEST_STATUS_INCOMPLETE &&
+            target && target->IsCreature() && target->GetEntry() == NPC_ANOMALOUS_ENERGY &&
+            target->IsAlive() && target->IsInWorld() && player->IsInPhase(target);
+    }
+
+    SpellCastResult CheckTarget()
+    {
+        return CanNeutralize(GetExplTargetUnit()) ? SPELL_CAST_OK : SPELL_FAILED_BAD_TARGETS;
+    }
+
+    void Neutralize(SpellEffIndex /*effect*/)
+    {
+        Creature* orb = GetHitCreature();
+        if (!CanNeutralize(orb))
+            return;
+
+        GetCaster()->ToPlayer()->KilledMonsterCredit(NPC_ANOMALOUS_ENERGY, orb->GetGUID());
+        orb->DespawnOrUnsummon(0, Seconds(30));
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_neutralize_anomalous_energies::CheckTarget);
+        OnEffectHitTarget += SpellEffectFn(spell_neutralize_anomalous_energies::Neutralize, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+struct npc_dalaran_khadgar_ai : public PassiveAI
+{
+    explicit npc_dalaran_khadgar_ai(Creature* creature) : PassiveAI(creature) { }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (Player* player = who->ToPlayer())
+        {
+            ObjectGuid guid = player->GetGUID();
+            if (player->GetQuestStatus(QUEST_CITY_UNDER_SIEGE) == QUEST_STATUS_COMPLETE &&
+                me->IsWithinDistInMap(player, 15.0f) && _greeted.insert(guid).second)
+            {
+                SpeakTo(player, me, SAY_KARAZHAN);
+                _scheduler.Schedule(Minutes(5), [this, guid](TaskContext) { _greeted.erase(guid); });
+            }
+        }
+    }
+
+    void sQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == QUEST_ANOMALOUS_ANOMALIES)
+        {
+            SpeakTo(player, me, SAY_EXAMINE_TOME);
+            _scheduler.Schedule(Seconds(7), [this, guid = player->GetGUID()](TaskContext)
+            {
+                if (Player* owner = ObjectAccessor::GetPlayer(*me, guid))
+                    if (owner->GetQuestStatus(QUEST_ANOMALOUS_ANOMALIES) == QUEST_STATUS_INCOMPLETE)
+                        SpeakTo(owner, me, SAY_AN_IDEA);
+            });
+        }
+        else if (quest->GetQuestId() == QUEST_AUTHOR_AUTHOR)
+            SpeakTo(player, me, SAY_WHEN_READY);
+    }
+
+    void UpdateAI(uint32 diff) override { _scheduler.Update(diff); }
+
+private:
+    TaskScheduler _scheduler;
+    GuidUnorderedSet _greeted;
+};
+
 class npc_dalaran_khadgar : public CreatureScript
 {
 public:
     npc_dalaran_khadgar() : CreatureScript("npc_dalaran_khadgar") { }
+
+    CreatureAI* GetAI(Creature* creature) const override
+    {
+        return new npc_dalaran_khadgar_ai(creature);
+    }
 
     bool OnGossipHello(Player* player, Creature* creature) override
     {
@@ -323,6 +437,8 @@ void AddSC_dalaran_karazhan()
 {
     RegisterGameObjectAI(go_dalaran_above_karazhan);
     RegisterGameObjectAI(go_stormwind_portal_to_dalaran);
+    new q_dalaran_under_siege();
+    RegisterSpellScript(spell_neutralize_anomalous_energies);
     new npc_dalaran_khadgar();
     new scene_dalaran_teleport();
     new npc_dalaran_auldbridge();

@@ -16,12 +16,10 @@
  */
 
 #include "legion_intro.h"
-#include "ChatTextBuilder.h"
+#include "dalaran_dialogue.h"
 #include "Creature.h"
 #include "GameObject.h"
 #include "GameObjectAI.h"
-#include "GridNotifiers.h"
-#include "GridNotifiersImpl.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "PhasingHandler.h"
@@ -79,18 +77,6 @@ namespace
     {
         return player->GetQuestStatus(QUEST_THE_DIAMOND_KING) == QUEST_STATUS_INCOMPLETE &&
             !player->GetReqKillOrCastCurrentCount(QUEST_THE_DIAMOND_KING, CREDIT_TOLD_BRANN);
-    }
-
-    // These lines also involve the public Council. Address the traveller
-    // without starting the conversation for everyone else in the Citadel.
-    void SpeakTo(Player* player, Creature* actor, uint32 text)
-    {
-        if (!actor || !player->IsWithinDistInMap(actor, 65.0f))
-            return;
-
-        Trinity::BroadcastTextBuilder builder(actor, CHAT_MSG_MONSTER_SAY, text, actor->getGender(), player);
-        Trinity::LocalizedPacketDo<Trinity::BroadcastTextBuilder> send(builder);
-        send(player);
     }
 }
 
