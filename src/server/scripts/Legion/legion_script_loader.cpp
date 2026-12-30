@@ -41,6 +41,7 @@ void AddSC_broken_shore_finale();
 void AddSC_instance_broken_shore();
 void AddSC_the_fallen_lion();
 void AddSC_demons_among_us();
+void AddSC_dalaran_karazhan();
 
 void AddLegionScripts()
 {
@@ -53,6 +54,7 @@ void AddLegionScripts()
     RegisterLegionModel(9150, 354939, "Nd_Alliancegunship_Icecrown.wmo");
     RegisterLegionModel(9150, 354939, "7An_Alliancegunship.wmo");
     RegisterLegionModel(30511, 1268731, "7Lg_Legion_Gatewaysmall01_Noblending.wmo");
+    RegisterLegionModel(35175, 1120838, "Dalaran2.wmo");
     RegisterLegionModel(36419, 1444291, "File001609C3.xxx");
 
     AddSC_stormwind_harbor();
@@ -64,4 +66,5 @@ void AddLegionScripts()
     AddSC_instance_broken_shore();
     AddSC_the_fallen_lion();
     AddSC_demons_among_us();
+    AddSC_dalaran_karazhan();
 }
