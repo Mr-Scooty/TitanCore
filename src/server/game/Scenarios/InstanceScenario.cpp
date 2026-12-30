@@ -24,6 +24,7 @@
 #include "Map.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include <unordered_set>
 
 InstanceScenario::InstanceScenario(Map const* map, ScenarioData const* scenarioData) : Scenario(scenarioData), _map(map)
 {
@@ -51,8 +52,28 @@ bool InstanceScenario::CanJoin(Player const* player) const
     if (!_joinTimer || player->GetTeam() != _team || GetStep() != GetFirstStep())
         return false;
 
-    uint32 partySize = player->GetGroup() ? player->GetGroup()->GetMembersCount() : 1;
-    return _map->GetPlayersCountExceptGMs() + partySize <= _sharedCapacity;
+    // Party members can finish the departure scene at different times.
+    // Count each party once at full size while the boarding window is open.
+    std::unordered_set<Group const*> parties;
+    uint32 seats = 0;
+    auto reserve = [&](Player const* member)
+    {
+        if (Group const* group = member->GetGroup())
+        {
+            if (parties.insert(group).second)
+                seats += group->GetMembersCount();
+        }
+        else
+            ++seats;
+    };
+
+    reserve(player);
+    for (auto const& ref : _map->GetPlayers())
+        if (Player const* passenger = ref.GetSource())
+            if (!passenger->IsGameMaster())
+                reserve(passenger);
+
+    return seats <= _sharedCapacity;
 }
 
 void InstanceScenario::Update(uint32 diff)
