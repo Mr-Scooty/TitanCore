@@ -34,6 +34,22 @@ namespace BrokenShore
     {
         using ScriptedAI::ScriptedAI;
 
+        static constexpr uint32 PointMarch = 1;
+
+        static void ProtectMarch(Creature* actor, bool apply)
+        {
+            // Erupting Slam and Fel Stomp can replace a scripted spline
+            // with a knockback. Keep the damage and protect only the march.
+            actor->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_KNOCK_BACK, apply);
+            actor->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_KNOCK_BACK_DEST, apply);
+        }
+
+        void MovementInform(uint32 type, uint32 id) override
+        {
+            if (type == EFFECT_MOTION_TYPE && id == PointMarch)
+                ProtectMarch(me, false);
+        }
+
         void EnterEvadeMode(EvadeReason why) override
         {
             // The march already takes us to the new home position. A

@@ -693,7 +693,8 @@ public:
             else
                 path[0] = actor->GetPosition();
             actor->SetHomePosition(path[length - 1]);
-            actor->GetMotionMaster()->MoveSmoothPath(1, path, length);
+            SoldierAI::ProtectMarch(actor, true);
+            actor->GetMotionMaster()->MoveSmoothPath(SoldierAI::PointMarch, path, length);
         }
 
         template<std::size_t N>
