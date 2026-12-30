@@ -48,6 +48,7 @@ namespace
         SPELL_SPOKE_TO_BRANN     = 226254,
         SPELL_TELEPORT_VISUAL    = 226678,
         SPELL_ULDUAR             = 210240,
+        SPELL_KARAZHAN           = 223838,
         MENU_BRANN               = 20420,
         TEXT_BRANN               = 30537,
 
@@ -57,7 +58,8 @@ namespace
         SAY_MIMIRON              = 122575,
         SAY_SECRETS              = 122660,
         SAY_LOOK_FORWARD         = 122574,
-        SAY_GOOD_LUCK            = 122659
+        SAY_GOOD_LUCK            = 122659,
+        SAY_HEAD_INSIDE          = 122691
     };
 
     Position const BrannEntrance[] =
@@ -264,8 +266,41 @@ struct go_ulduar_teleportation_pad : public GameObjectAI
     }
 };
 
+class npc_khadgar_at_karazhan : public CreatureScript
+{
+public:
+    npc_khadgar_at_karazhan() : CreatureScript("npc_khadgar_at_karazhan") { }
+
+    bool OnQuestAccept(Player* player, Creature* creature, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == QUEST_HIDING_IN_THE_STACKS)
+            SpeakTo(player, creature, SAY_HEAD_INSIDE);
+        return false;
+    }
+};
+
+// The original raid and the pre-launch scenario share the front door.
+// Retain the normal raid destination, including corpse runs, outside the quest.
+class at_karazhan_hiding_in_the_stacks : public AreaTriggerScript
+{
+public:
+    at_karazhan_hiding_in_the_stacks() : AreaTriggerScript("at_karazhan_hiding_in_the_stacks") { }
+
+    bool OnTrigger(Player* player, AreaTriggerEntry const* /*trigger*/, bool entered) override
+    {
+        if (!player->IsAlive() || player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS) != QUEST_STATUS_INCOMPLETE)
+            return false;
+
+        if (entered && !player->IsBeingTeleported() && !player->IsInCombat())
+            player->CastSpell(player, SPELL_KARAZHAN, true);
+        return true;
+    }
+};
+
 void AddSC_the_diamond_king()
 {
     new npc_diamond_king_brann();
     RegisterGameObjectAI(go_ulduar_teleportation_pad);
+    new npc_khadgar_at_karazhan();
+    new at_karazhan_hiding_in_the_stacks();
 }
