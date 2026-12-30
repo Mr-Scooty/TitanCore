@@ -212,6 +212,12 @@ namespace
         { NPC_GULDAN, NPC_GULDAN },
         { 0, 0 }
     };
+
+    ObjectData const Objects[] =
+    {
+        { GO_WRECK, GO_WRECK },
+        { 0, 0 }
+    };
 }
 
 class instance_broken_shore : public InstanceMapScript
@@ -245,7 +251,7 @@ public:
     {
         explicit instance_broken_shore_InstanceMapScript(InstanceMap* map) : StoryScenario(map)
         {
-            LoadObjectData(Actors, nullptr);
+            LoadObjectData(Actors, Objects);
         }
 
         void OnCreatureCreate(Creature* creature) override
@@ -573,11 +579,25 @@ public:
                 _approachingBeach = true;
         }
 
+        void PrepareWreck()
+        {
+            // At the first shell the wreck is still about 380 yards away.
+            // Stream its collision before the movie and the teleport. If it
+            // arrives on the teleport ACK the player can fall a deck below.
+            instance->LoadGrid(441.2f, 2023.75f);
+            if (GameObject* wreck = GetGameObject(GO_WRECK))
+            {
+                wreck->setActive(true);
+                ForParticipants([wreck](Player* player) { player->UpdateVisibilityOf(wreck); });
+            }
+        }
+
         void Land()
         {
             _voyage.Reset();
             _boarding.clear();
-            instance->LoadGrid(441.2f, 2023.75f);
+            if (!GetGameObject(GO_WRECK))
+                PrepareWreck();
             ForParticipants([](Player* player)
             {
                 player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_CANNONBALLS);
@@ -620,7 +640,10 @@ public:
             while (uint32 eventId = _voyage.ExecuteEvent())
             {
                 if (eventId == EVENT_INCOMING_FIRE)
+                {
+                    PrepareWreck();
                     ForParticipants([](Player* player) { player->GetSceneMgr().PlayScene(SCENE_CANNONBALLS); });
+                }
                 else
                     Dialogue(eventId);
             }
