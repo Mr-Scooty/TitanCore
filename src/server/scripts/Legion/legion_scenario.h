@@ -20,6 +20,7 @@
 
 #include "legion_intro.h"
 #include "Conversation.h"
+#include "Creature.h"
 #include "DB2Stores.h"
 #include "InstanceScenario.h"
 #include "InstanceScript.h"
@@ -54,6 +55,17 @@ namespace LegionIntro
     {
     public:
         explicit StoryScenario(InstanceMap* map) : InstanceScript(map) { }
+
+        void OnCreatureCreate(Creature* creature) override
+        {
+            InstanceScript::OnCreatureCreate(creature);
+
+            // Both faction templates carry the PvP flag. Keep their faction
+            // reactions, but allow unflagged players to fight and heal here.
+            if ((creature->getFaction() == FACTION_LEGION_INVADERS || creature->getFaction() == FACTION_ALLIED_FORCES) &&
+                !creature->IsControlledByPlayer())
+                creature->SetPvP(false);
+        }
 
         uint32 Step() const
         {

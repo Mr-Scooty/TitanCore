@@ -15,6 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "legion_intro.h"
 #include "Creature.h"
 #include "PassiveAI.h"
 #include "ScriptedCreature.h"
@@ -76,6 +77,7 @@ struct npc_dalaran_legion_ship : public NullCreatureAI
 {
     explicit npc_dalaran_legion_ship(Creature* creature) : NullCreatureAI(creature)
     {
+        me->SetPvP(false);
         me->SetDisableGravity(true);
         me->SetCanFly(true);
         me->setActive(true);
@@ -91,7 +93,7 @@ struct npc_siege_of_dalaran_guardian : public ScriptedAI
 
     void MoveInLineOfSight(Unit* who) override
     {
-        if (me->GetVictim() || who->getFaction() != 2780 || who->IsControlledByPlayer())
+        if (me->GetVictim() || who->getFaction() != LegionIntro::FACTION_LEGION_INVADERS || who->IsControlledByPlayer())
             return;
 
         if (me->IsWithinDistInMap(who, me->GetEntry() == NPC_VIOLET_HOLD_GUARD ? 5.0f : 26.0f) &&
@@ -168,6 +170,8 @@ struct npc_siege_of_dalaran_demon : public ScriptedAI
 {
     explicit npc_siege_of_dalaran_demon(Creature* creature) : ScriptedAI(creature)
     {
+        me->SetPvP(false);
+
         // The imps fire from the edge of the raised platforms. A melee
         // approach across the gaps would put them in the Underbelly.
         switch (me->GetEntry())

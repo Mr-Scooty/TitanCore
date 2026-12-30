@@ -314,7 +314,7 @@ public:
 
             // The same event can start with a single hero or a full raid.
             // Scale the encounter pool separately from TDB's per-level scaling.
-            if (creature->getFaction() == 2780)
+            if (creature->getFaction() == FACTION_LEGION_INVADERS)
             {
                 uint32 players = std::min(instance->GetPlayersCountExceptGMs(), 20u);
                 float scale = 0.20f + 0.04f * std::max(players, 1u);

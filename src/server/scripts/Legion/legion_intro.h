@@ -27,6 +27,12 @@ namespace LegionIntro
     constexpr uint32 SPELL_TO_KARAZHAN = 226766;
     constexpr uint32 CREDIT_MAGNIS_MESSAGE = 109962;
 
+    enum Factions : uint32
+    {
+        FACTION_LEGION_INVADERS = 2780,
+        FACTION_ALLIED_FORCES   = 2879
+    };
+
     enum Quests : uint32
     {
         QUEST_THE_LEGION_RETURNS        = 40519,
