@@ -994,11 +994,13 @@ bool GameObject::LoadGameObjectFromDB(ObjectGuid::LowType spawnId, Map* map, boo
     uint32 artKit = data->artKit;
 
     m_spawnId = spawnId;
-    if (!Create(entry, map, pos, data->rotation, animprogress, go_state, artKit))
-        return false;
-
+    // Create selects a zone script and initializes the AI. Both need the
+    // spawn's phases, and the AI may add phases before the first map tick.
     PhasingHandler::InitDbPhaseShift(GetPhaseShift(), data->phaseUseFlags, data->phaseId, data->phaseGroup);
     PhasingHandler::InitDbVisibleMapId(GetPhaseShift(), data->terrainSwapMap);
+
+    if (!Create(entry, map, pos, data->rotation, animprogress, go_state, artKit))
+        return false;
 
     if (data->spawntimesecs >= 0)
     {

@@ -147,12 +147,9 @@ struct go_dalaran_above_karazhan : public GameObjectAI
     {
         // The streets extend well beyond the normal visibility radius.
         go->setActive(true);
-    }
 
-    void UpdateAI(uint32 /*diff*/) override
-    {
-        // The spawn's DB phase is installed after InitializeAI. The guards
-        // and demons have their own phase but need the same floor.
+        // Guards and demons can start chasing as soon as their grid loads.
+        // Share the floor before either side calculates its first path.
         if (!go->GetPhaseShift().HasPhase(PHASE_SIEGE))
             PhasingHandler::AddPhase(go, PHASE_SIEGE, false);
     }
