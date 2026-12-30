@@ -182,6 +182,24 @@ WHERE o.qty <> (
     WHERE g.map = o.map_id AND g.PhaseId = o.phase_id AND g.id = o.entry AND t.ScriptName = o.script
 );
 
+-- The regular ferry and its crew yield the berth to the third fleet.
+SELECT 'Northrend ferry' AS problem WHERE NOT EXISTS (
+    SELECT 1 FROM transports WHERE entry = 190536 AND phaseUseFlags = 128 AND phaseId = 6821
+)
+UNION ALL SELECT 'Northrend ferry crew' WHERE (
+    SELECT COUNT(DISTINCT id) FROM creature WHERE map = 614 AND id BETWEEN 31788 AND 31793
+        AND phaseUseFlags = 128 AND phaseId = 6821
+) <> 6
+UNION ALL SELECT 'Stormwind dock staff' WHERE (
+    SELECT COUNT(*) FROM creature WHERE map = 0 AND phaseUseFlags = 128 AND phaseId = 6821
+        AND (guid, id) IN ((313520,29712),(313523,26548),(313526,29712))
+) <> 3
+UNION ALL SELECT 'Harbor weather' WHERE (
+    SELECT COUNT(DISTINCT quest_start) FROM spell_area WHERE spell = 214608 AND area = 4411
+        AND (quest_start, quest_start_status, quest_end, quest_end_status) IN
+            ((40519,10,0,11),(42782,74,42740,9),(43806,8,0,11)) AND flags & 3 = 3
+) <> 3;
+
 -- A full clear of the Black City must fill tree 42770 without respawns.
 -- The spire vehicles each carry three crystals. The scripted rescue
 -- near the entrance and the four gateway anchors belong to earlier events.

@@ -57,6 +57,7 @@ namespace BrokenShore
     enum Spells : uint32
     {
         SPELL_LEAVE_STORMWIND    = 216356,
+        SPELL_INTRO_SKYBOX       = 217061,
         SPELL_ENTER_SCENARIO     = 217273,
         SPELL_SHIPWRECK          = 199357,
         SPELL_STAGE_ONE_PORT     = 199358,

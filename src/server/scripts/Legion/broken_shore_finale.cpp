@@ -241,6 +241,10 @@ public:
 
     void OnLogin(Player* player, bool /*firstLogin*/) override
     {
+        // Boarding reapplies the voyage sky if the ship is still sailing.
+        // Do not carry the saved screen effect onto the wreck or the pier.
+        player->RemoveAurasDueToSpell(SPELL_INTRO_SKYBOX);
+
         // The other participants may have finished while this character
         // was offline. An incomplete assault still needs a new boarding.
         if (player->GetMapId() == MAP_BROKEN_SHORE && OnMission(player))

@@ -232,6 +232,7 @@ public:
 
     void OnPlayerLeave(InstanceMap* /*map*/, Player* player) override
     {
+        player->RemoveAurasDueToSpell(SPELL_INTRO_SKYBOX);
         player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_TOMB_OF_SARGERAS);
         player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_CANNONBALLS);
         player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_CLIFF);
@@ -559,6 +560,7 @@ public:
             ship->AddPassenger(player);
             ship->CalculatePassengerPosition(x, y, z, &o);
             player->NearTeleportTo(x, y, z, o);
+            player->CastSpell(player, SPELL_INTRO_SKYBOX, true);
             player->GetSceneMgr().PlayScene(SCENE_TOMB_OF_SARGERAS);
         }
 
@@ -576,6 +578,7 @@ public:
             ForParticipants([](Player* player)
             {
                 player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_CANNONBALLS);
+                player->RemoveAurasDueToSpell(SPELL_INTRO_SKYBOX);
                 player->CastSpell(player, SPELL_SHIPWRECK, true);
                 player->CastSpell(player, SPELL_STAGE_ONE_PORT, true);
             });
