@@ -224,6 +224,13 @@ struct go_stormwind_legion_portal : public GameObjectAI
 {
     explicit go_stormwind_legion_portal(GameObject* object) : GameObjectAI(object) { }
 
+    void Reset() override
+    {
+        // GO_STATE_ACTIVE prevents the client from casting Destroy.
+        // Animate the rift while leaving the portal ready for interaction.
+        go->SetUInt32Value(GAMEOBJECT_STATE_ANIM_ID, ANIM_OPENED);
+    }
+
     bool GossipHello(Player* player, bool isUse) override
     {
         if (!isUse)
