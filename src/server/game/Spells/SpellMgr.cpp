@@ -2522,6 +2522,15 @@ void SpellMgr::LoadSpellInfoCorrections()
 {
     uint32 oldMSTime = getMSTime();
 
+    // The siege spellstalkers' Spell Lock has its own interrupt and
+    // silence. The extra trigger is absent from build 26972.
+    ApplySpellFix({ 204884 }, [](SpellInfo* spellInfo)
+    {
+        if (SpellEffectInfo const* trigger = spellInfo->GetEffect(EFFECT_2))
+            if (trigger->TriggerSpell == 243024 && !sSpellMgr->GetSpellInfo(trigger->TriggerSpell))
+                const_cast<SpellEffectInfo*>(trigger)->Effect = 0;
+    });
+
     // Broken Shore: Fel Eruption and both versions of Krosus's Fel Beam
     // use target 129, a forward strip with width in SpellTargetRestrictions.
     ApplySpellFix({ 218621, 182375, 221090 }, [](SpellInfo* spellInfo)
