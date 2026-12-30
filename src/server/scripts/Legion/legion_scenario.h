@@ -29,6 +29,12 @@
 
 namespace LegionIntro
 {
+    enum StoryData : uint32
+    {
+        DATA_STORY_STEP = 1,
+        DATA_STORY_DIALOGUE
+    };
+
     // The scenario owns the criteria. A single kill or interaction must only
     // advance the shared tree once, irrespective of the number of witnesses.
     class StoryScenario : public InstanceScript
@@ -40,6 +46,17 @@ namespace LegionIntro
         {
             InstanceScenario const* scenario = instance->GetInstanceScenario();
             return scenario && scenario->GetStep() ? scenario->GetStep()->ID : 0;
+        }
+
+        uint32 GetData(uint32 type) const override
+        {
+            return type == DATA_STORY_STEP ? Step() : 0;
+        }
+
+        void SetData(uint32 type, uint32 value) override
+        {
+            if (type == DATA_STORY_DIALOGUE)
+                Dialogue(value);
         }
 
         void Credit(uint32 eventId, Player* player = nullptr)

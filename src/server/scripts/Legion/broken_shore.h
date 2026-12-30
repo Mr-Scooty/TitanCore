@@ -88,12 +88,37 @@ namespace BrokenShore
         NPC_FEL_LORD_KURDUZ      = 91588,
         NPC_FEL_LORD_RAKKAN      = 109586,
         NPC_FEL_LORD_ZARDAK      = 109587,
+        NPC_ANCHOR_VEHICLE       = 109494,
         NPC_ANCHORING_CRYSTAL    = 91704,
         NPC_ARGANOTH             = 90705,
+        NPC_FELBLAZE_INFERNAL    = 93060,
         NPC_SHIELDED_ANCHOR      = 101667,
         NPC_TIRION               = 91951,
         NPC_KROSUS               = 90544,
         NPC_GULDAN               = 94276
+    };
+
+    enum Actions : int32
+    {
+        ACTION_LAND = 1
+    };
+
+    enum Conversations : uint32
+    {
+        CONVERSATION_CRYSTALS    = 949,
+        CONVERSATION_FIRST_SPIRE = 950,
+        CONVERSATION_ARGANOTH    = 951,
+        CONVERSATION_NEXT_SPIRE  = 952,
+        CONVERSATION_LAST_SPIRE  = 953,
+        CONVERSATION_LANDING     = 954,
+        CONVERSATION_WOUNDED     = 957,
+        CONVERSATION_DEFEATED    = 958,
+        CONVERSATION_CLIFF       = 959,
+        CONVERSATION_ADVANCE     = 960,
+        CONVERSATION_PORTAL      = 1042,
+        CONVERSATION_ANCHORS     = 1043,
+        CONVERSATION_INFERNALS   = 1050,
+        CONVERSATION_SECOND_SPIRE = 2865
     };
 
     enum GameObjects : uint32

@@ -18,9 +18,11 @@
 #include "broken_shore.h"
 #include "legion_scenario.h"
 #include "Creature.h"
+#include "CreatureAI.h"
 #include "GameObject.h"
 #include "ObjectMgr.h"
 #include "SceneMgr.h"
+#include "TemporarySummon.h"
 #include "Transport.h"
 #include "TransportMgr.h"
 
@@ -35,10 +37,24 @@ namespace
         CONVERSATION_INTRO       = 923,
         CONVERSATION_GUNS        = 924,
         CONVERSATION_IMPACT      = 925,
-        EVENT_INCOMING_FIRE      = 1
+        EVENT_INCOMING_FIRE      = 1,
+        EVENT_CHARGE_BEACH
     };
 
     Position const Landing = { 441.2f, 2023.75f, 4.44f, 0.459545f }; // 199358
+
+    ObjectData const Actors[] =
+    {
+        { NPC_ARGANOTH, NPC_ARGANOTH },
+        { NPC_GENN, NPC_GENN },
+        { NPC_JAINA, NPC_JAINA },
+        { NPC_VARIAN, NPC_VARIAN },
+        { NPC_MEKKATORQUE, NPC_MEKKATORQUE },
+        { NPC_TIRION, NPC_TIRION },
+        { NPC_KROSUS, NPC_KROSUS },
+        { NPC_GULDAN, NPC_GULDAN },
+        { 0, 0 }
+    };
 }
 
 class instance_broken_shore : public InstanceMapScript
@@ -54,7 +70,112 @@ public:
 
     struct instance_broken_shore_InstanceMapScript : public StoryScenario
     {
-        explicit instance_broken_shore_InstanceMapScript(InstanceMap* map) : StoryScenario(map) { }
+        explicit instance_broken_shore_InstanceMapScript(InstanceMap* map) : StoryScenario(map)
+        {
+            LoadObjectData(Actors, nullptr);
+        }
+
+        void OnCreatureCreate(Creature* creature) override
+        {
+            StoryScenario::OnCreatureCreate(creature);
+            if (creature->GetEntry() == NPC_ANCHOR_VEHICLE || creature->GetEntry() == NPC_ARGANOTH)
+                creature->setActive(true);
+
+            // The same event can start with a single hero or a full raid.
+            // Scale the encounter pool separately from TDB's per-level scaling.
+            if (creature->getFaction() == 2780)
+            {
+                uint32 players = std::min(instance->GetPlayersCountExceptGMs(), 20u);
+                float scale = 0.20f + 0.04f * std::max(players, 1u);
+                creature->SetModifierValue(UNIT_MOD_HEALTH, TOTAL_PCT, creature->GetModifierValue(UNIT_MOD_HEALTH, TOTAL_PCT) * scale);
+                creature->UpdateMaxHealth();
+                creature->SetFullHealth();
+                creature->ResetPlayerDamageReq();
+            }
+        }
+
+        void OnUnitDeath(Unit* unit) override
+        {
+            if (!_started || !Participant())
+                return;
+
+            switch (Step())
+            {
+                case STORM_THE_BEACH:
+                    switch (unit->GetEntry())
+                    {
+                        case NPC_DREADHOUND:
+                        case NPC_LEGIONNAIRE_KURDUZ:
+                        case NPC_LEGIONNAIRE_RAKKAN:
+                        case NPC_LEGIONNAIRE_ZARDAK:
+                            Credit(KILL_DEMON);
+                            break;
+                        case NPC_FEL_LORD_KURDUZ:
+                        case NPC_FEL_LORD_RAKKAN:
+                        case NPC_FEL_LORD_ZARDAK:
+                            Credit(KILL_FEL_LORD);
+                            break;
+                        case NPC_ANCHORING_CRYSTAL:
+                            BreakAnchor(unit);
+                            break;
+                        default:
+                            break;
+                    }
+                    break;
+                case DEFEAT_COMMANDER:
+                    if (unit->GetEntry() == NPC_ARGANOTH)
+                    {
+                        Dialogue(CONVERSATION_DEFEATED);
+                        Credit(KILL_ARGANOTH);
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        void ChargeBeach()
+        {
+            for (uint32 entry : { NPC_GENN, NPC_JAINA })
+                if (Creature* leader = GetCreature(entry))
+                    if (Creature* target = leader->FindNearestCreature(NPC_FEL_LORD_KURDUZ, 110.0f))
+                        leader->AI()->AttackStart(target);
+        }
+
+        void BreakAnchor(Unit* unit)
+        {
+            // Death already unseats the passenger. A missing passenger alone
+            // is not proof of a kill (e.g. while a vehicle is being installed).
+            TempSummon* crystal = unit->ToTempSummon();
+            Creature* anchor = crystal ? crystal->GetSummonerCreatureBase() : nullptr;
+            if (!anchor || anchor->GetEntry() != NPC_ANCHOR_VEHICLE || ++_crystals[anchor->GetGUID()] != 3)
+                return;
+
+            if (GameObject* spire = anchor->FindNearestGameObject(GO_SPIRE_OF_WOE, 10.0f))
+            {
+                spire->SetGoState(GO_STATE_ACTIVE);
+                spire->SetRespawnTime(DAY);
+                spire->UpdateObjectVisibility();
+            }
+            anchor->DespawnOrUnsummon(1000);
+            switch (++_spires)
+            {
+                case 1:
+                    Dialogue(CONVERSATION_FIRST_SPIRE);
+                    _story.ScheduleEvent(CONVERSATION_ARGANOTH, 8000);
+                    break;
+                case 2:
+                    Dialogue(CONVERSATION_NEXT_SPIRE);
+                    _story.ScheduleEvent(CONVERSATION_SECOND_SPIRE, 3000);
+                    break;
+                case 3:
+                    Dialogue(CONVERSATION_LAST_SPIRE);
+                    break;
+                default:
+                    break;
+            }
+            Credit(DESTROY_SPIRE);
+        }
 
         void OnPlayerEnter(Player* player) override
         {
@@ -178,7 +299,41 @@ public:
                 return;
 
             if (Step() == THE_BROKEN_SHORE)
+            {
                 UpdateVoyage(diff);
+                return;
+            }
+
+            _story.Update(diff);
+            while (uint32 eventId = _story.ExecuteEvent())
+            {
+                if (eventId == EVENT_CHARGE_BEACH)
+                    ChargeBeach();
+                else
+                    Dialogue(eventId);
+            }
+
+            switch (Step())
+            {
+                case STORM_THE_BEACH:
+                    if (!_explained && !Participant()->GetMovie())
+                    {
+                        _explained = true;
+                        _story.ScheduleEvent(EVENT_CHARGE_BEACH, 8000);
+                        _story.ScheduleEvent(CONVERSATION_CRYSTALS, 19000);
+                    }
+                    break;
+                case DEFEAT_COMMANDER:
+                    if (!_landing)
+                        if (Creature* arganoth = GetCreature(NPC_ARGANOTH))
+                        {
+                            _landing = true;
+                            arganoth->AI()->DoAction(ACTION_LAND);
+                        }
+                    break;
+                default:
+                    break;
+            }
         }
 
     private:
@@ -187,6 +342,11 @@ public:
         ObjectGuid _ship;
         GuidUnorderedSet _boarding;
         EventMap _voyage;
+        EventMap _story;
+        std::map<ObjectGuid, uint8> _crystals;
+        uint8 _spires = 0;
+        bool _explained = false;
+        bool _landing = false;
     };
 
     InstanceScript* GetInstanceScript(InstanceMap* map) const override

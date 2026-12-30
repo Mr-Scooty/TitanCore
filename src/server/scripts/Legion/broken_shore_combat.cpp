@@ -1,0 +1,371 @@
+/*
+ * Copyright (C) 2008-2018 TrinityCore <https://www.trinitycore.org/>
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "broken_shore.h"
+#include "legion_scenario.h"
+#include "Creature.h"
+#include "MotionMaster.h"
+#include "PassiveAI.h"
+#include "ScriptedCreature.h"
+#include "Vehicle.h"
+
+using namespace BrokenShore;
+using namespace LegionIntro;
+
+namespace
+{
+    enum CombatSpells : uint32
+    {
+        SPELL_EMPOWER_SPIRE    = 185257,
+        SPELL_LEAPING_RUSH     = 131942,
+        SPELL_FEL_SMASH        = 218620,
+        SPELL_FEL_ERUPTION     = 218621,
+        SPELL_FEL_WHIRLWIND    = 218622,
+        SPELL_FEL_CRACK        = 200465,
+        SPELL_SUMMON_INFERNAL  = 183956,
+        SPELL_GLACIAL_SPIKE    = 199509,
+        SPELL_SWIPE            = 200397,
+        SPELL_WORGEN_FORM      = 199256,
+        SPELL_FOR_THE_ALLIANCE = 185265
+    };
+
+    enum CombatEvents : uint32
+    {
+        EVENT_ATTACK = 1,
+        EVENT_RALLY
+    };
+
+    Position const FlightPath[] =
+    {
+        { 597.365f, 2124.12f, 47.3725f },
+        { 568.061f, 2160.46f, 46.8529f },
+        { 540.606f, 2192.85f, 46.1805f },
+        { 517.568f, 2205.12f, 42.3262f },
+        { 535.924f, 2202.01f, 50.6781f },
+        { 613.179f, 2085.18f, 43.0993f }
+    };
+    Position const ArganothLanding = { 499.253f, 2078.93f, 0.845f, 3.89f };
+
+    // NPCs can skirmish while the expedition is elsewhere, but the player
+    // (or a controlled unit) must be involved to finish any encounter.
+    void LimitSkirmishDamage(Creature* victim, Unit* attacker, uint32& damage)
+    {
+        if (attacker && !attacker->GetCharmerOrOwnerPlayerOrPlayerItself() && victim->HealthBelowPctDamaged(15, damage))
+            damage = 0;
+    }
+}
+
+struct npc_broken_shore_casualty : public NullCreatureAI
+{
+    explicit npc_broken_shore_casualty(Creature* creature) : NullCreatureAI(creature)
+    {
+        me->SetStandState(UNIT_STAND_STATE_DEAD);
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
+        me->SetFlag(UNIT_FIELD_FLAGS_2, UNIT_FLAG2_FEIGN_DEATH);
+    }
+};
+
+struct npc_broken_shore_crystal : public NullCreatureAI
+{
+    explicit npc_broken_shore_crystal(Creature* creature) : NullCreatureAI(creature) { }
+
+    void UpdateAI(uint32 /*diff*/) override
+    {
+        // The visual's periodic trigger needs a channel caster. Applying
+        // the aura directly does not start the channel.
+        if (me->GetVehicle() && !me->HasUnitState(UNIT_STATE_CASTING))
+            me->CastSpell(me, SPELL_EMPOWER_SPIRE, false);
+    }
+};
+
+struct npc_broken_shore_spire : public NullCreatureAI
+{
+    explicit npc_broken_shore_spire(Creature* creature) : NullCreatureAI(creature) { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_rotate <= diff)
+        {
+            me->GetMotionMaster()->MoveRotate(20000, ROTATE_DIRECTION_LEFT);
+            _rotate = 30000;
+        }
+        else
+            _rotate -= diff;
+
+        if (me->HasUnitState(UNIT_STATE_ROTATING))
+            if (Vehicle* vehicle = me->GetVehicleKit())
+                vehicle->RelocatePassengers();
+    }
+
+private:
+    uint32 _rotate = 500;
+};
+
+struct npc_broken_shore_demon : public ScriptedAI
+{
+    explicit npc_broken_shore_demon(Creature* creature) : ScriptedAI(creature) { }
+
+    void Reset() override
+    {
+        _events.Reset();
+    }
+
+    void EnterCombat(Unit* /*who*/) override
+    {
+        _events.ScheduleEvent(EVENT_ATTACK, me->GetEntry() == NPC_DREADHOUND ? 500 : 5500);
+    }
+
+    void DamageTaken(Unit* attacker, uint32& damage) override
+    {
+        LimitSkirmishDamage(me, attacker, damage);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        _events.Update(diff);
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        if (_events.ExecuteEvent() == EVENT_ATTACK)
+        {
+            switch (me->GetEntry())
+            {
+                case NPC_DREADHOUND:
+                    DoCastVictim(SPELL_LEAPING_RUSH);
+                    break;
+                case NPC_FEL_LORD_KURDUZ:
+                    DoCastAOE(SPELL_FEL_SMASH);
+                    break;
+                case NPC_FEL_LORD_RAKKAN:
+                    DoCastAOE(SPELL_FEL_WHIRLWIND);
+                    break;
+                case NPC_FEL_LORD_ZARDAK:
+                    DoCastAOE(SPELL_FEL_ERUPTION);
+                    break;
+                default:
+                    break;
+            }
+            _events.ScheduleEvent(EVENT_ATTACK, urand(9000, 14000));
+        }
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    EventMap _events;
+};
+
+struct npc_broken_shore_alliance : public ScriptedAI
+{
+    explicit npc_broken_shore_alliance(Creature* creature) : ScriptedAI(creature) { }
+
+    void Reset() override
+    {
+        _events.Reset();
+    }
+
+    void DamageTaken(Unit* attacker, uint32& damage) override
+    {
+        LimitSkirmishDamage(me, attacker, damage);
+    }
+
+    void EnterCombat(Unit* /*who*/) override
+    {
+        switch (me->GetEntry())
+        {
+            case NPC_JAINA:
+            case 91353: // Kirin Tor Battle-Mage
+            case 97496:
+                _events.ScheduleEvent(EVENT_ATTACK, 1000);
+                break;
+            case NPC_GENN:
+                if (!me->HasAura(SPELL_WORGEN_FORM))
+                    DoCastSelf(SPELL_WORGEN_FORM, true);
+                _events.ScheduleEvent(EVENT_ATTACK, 3000);
+                _events.ScheduleEvent(EVENT_RALLY, 8000);
+                break;
+            default:
+                break;
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        _events.Update(diff);
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        switch (_events.ExecuteEvent())
+        {
+            case EVENT_RALLY:
+                DoCastSelf(SPELL_FOR_THE_ALLIANCE);
+                _events.ScheduleEvent(EVENT_RALLY, 30000);
+                break;
+            case EVENT_ATTACK:
+                DoCastVictim(me->GetEntry() == NPC_GENN ? SPELL_SWIPE : SPELL_GLACIAL_SPIKE);
+                _events.ScheduleEvent(EVENT_ATTACK, 6000);
+                break;
+            default:
+                break;
+        }
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    EventMap _events;
+};
+
+struct npc_broken_shore_arganoth : public ScriptedAI
+{
+    explicit npc_broken_shore_arganoth(Creature* creature) : ScriptedAI(creature), _summons(me)
+    {
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        me->SetReactState(REACT_PASSIVE);
+        me->SetCanFly(true);
+        me->SetDisableGravity(true);
+    }
+
+    enum Actions : uint32
+    {
+        EVENT_FLY = 1,
+        POINT_PATROL,
+        POINT_LAND,
+        EVENT_CRACK,
+        EVENT_INFERNALS,
+        EVENT_TAUNT
+    };
+
+    void Reset() override
+    {
+        _events.Reset();
+        _summons.DespawnAll();
+        _wounded = false;
+        if (!_descending)
+            _events.ScheduleEvent(EVENT_FLY, 500);
+    }
+
+    void DoAction(int32 action) override
+    {
+        if (action != ACTION_LAND || _descending)
+            return;
+
+        _descending = true;
+        _events.Reset();
+        me->GetMotionMaster()->Clear();
+        me->GetMotionMaster()->MoveLand(POINT_LAND, ArganothLanding);
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type == POINT_MOTION_TYPE && id == POINT_PATROL && !_descending)
+            _events.ScheduleEvent(EVENT_FLY, 1);
+        else if (type == EFFECT_MOTION_TYPE && id == POINT_LAND)
+        {
+            me->SetHomePosition(ArganothLanding);
+            me->SetCanFly(false);
+            me->SetDisableGravity(false);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            me->SetReactState(REACT_AGGRESSIVE);
+            me->GetInstanceScript()->SetData(DATA_STORY_DIALOGUE, CONVERSATION_LANDING);
+        }
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        _summons.Summon(summon);
+        if (Unit* victim = me->GetVictim())
+            summon->AI()->AttackStart(victim);
+    }
+
+    void EnterCombat(Unit* /*who*/) override
+    {
+        _events.ScheduleEvent(EVENT_CRACK, 8000);
+        _events.ScheduleEvent(EVENT_TAUNT, 9000);
+        _events.ScheduleEvent(EVENT_INFERNALS, 13000);
+    }
+
+    void DamageTaken(Unit* attacker, uint32& damage) override
+    {
+        LimitSkirmishDamage(me, attacker, damage);
+        if (!_wounded && damage < me->GetHealth() && me->HealthBelowPctDamaged(25, damage))
+        {
+            _wounded = true;
+            me->GetInstanceScript()->SetData(DATA_STORY_DIALOGUE, CONVERSATION_WOUNDED);
+        }
+    }
+
+    void JustDied(Unit* /*who*/) override
+    {
+        _summons.DespawnAll();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_descending && !UpdateVictim())
+            return;
+
+        _events.Update(diff);
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        switch (_events.ExecuteEvent())
+        {
+            case EVENT_FLY:
+                me->GetMotionMaster()->MovePoint(POINT_PATROL, FlightPath[_waypoint], false);
+                _waypoint = (_waypoint + 1) % std::size(FlightPath);
+                return;
+            case EVENT_CRACK:
+                DoCastAOE(SPELL_FEL_CRACK);
+                _events.ScheduleEvent(EVENT_CRACK, 8000);
+                break;
+            case EVENT_TAUNT:
+                me->GetInstanceScript()->SetData(DATA_STORY_DIALOGUE, CONVERSATION_INFERNALS);
+                break;
+            case EVENT_INFERNALS:
+                DoCastSelf(SPELL_SUMMON_INFERNAL);
+                _events.ScheduleEvent(EVENT_INFERNALS, 13000);
+                break;
+            default:
+                break;
+        }
+
+        if (_descending)
+            DoMeleeAttackIfReady();
+    }
+
+private:
+    EventMap _events;
+    SummonList _summons;
+    bool _descending = false;
+    bool _wounded = false;
+    uint32 _waypoint = 0;
+};
+
+void AddSC_broken_shore_combat()
+{
+    RegisterCreatureAI(npc_broken_shore_casualty);
+    RegisterCreatureAI(npc_broken_shore_crystal);
+    RegisterCreatureAI(npc_broken_shore_spire);
+    RegisterCreatureAI(npc_broken_shore_demon);
+    RegisterCreatureAI(npc_broken_shore_alliance);
+    RegisterCreatureAI(npc_broken_shore_arganoth);
+}
