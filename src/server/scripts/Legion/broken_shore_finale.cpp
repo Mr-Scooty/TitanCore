@@ -18,8 +18,10 @@
 #include "broken_shore.h"
 #include "legion_scenario.h"
 #include "Creature.h"
+#include "ObjectMgr.h"
 #include "ScriptedCreature.h"
 #include "TemporarySummon.h"
+#include <algorithm>
 
 using namespace BrokenShore;
 using namespace LegionIntro;
@@ -36,6 +38,7 @@ namespace
         EVENT_ANSWER,
         EVENT_ATTACK,
         EVENT_COUNTERATTACK,
+        EVENT_CHECK_ATTACKERS,
         EVENT_ENTOURAGE,
         EVENT_BRUTALLUS,
         EVENT_TICHONDRIUS,
@@ -45,6 +48,13 @@ namespace
         EVENT_SEALED,
         EVENT_FALL,
         EVENT_EXTRACT
+    };
+
+    struct Attacker
+    {
+        uint32 Entry;
+        Position Spawn;
+        ObjectGuid Guid;
     };
 }
 
@@ -71,9 +81,18 @@ struct npc_broken_shore_guldan : public ScriptedAI
     {
         // Count deaths of actual members of the active wave. A despawn or
         // the death of an unrelated demon does not clear the encounter.
-        if (type != DATA_DEMON_SLAIN || !_attackers.erase(guid) || !_attackers.empty())
+        if (type != DATA_DEMON_SLAIN || _attackers.empty())
             return;
 
+        auto itr = std::find_if(_attackers.begin(), _attackers.end(), [guid](Attacker const& attacker) { return attacker.Guid == guid; });
+        if (itr == _attackers.end())
+            return;
+
+        _attackers.erase(itr);
+        if (!_attackers.empty())
+            return;
+
+        _events.CancelEvent(EVENT_CHECK_ATTACKERS);
         if (_wave == 1)
         {
             me->GetInstanceScript()->SetData(DATA_STORY_DIALOGUE, CONVERSATION_COMBINED_ARMIES);
@@ -85,6 +104,9 @@ struct npc_broken_shore_guldan : public ScriptedAI
 
     void UpdateAI(uint32 diff) override
     {
+        if (!_started || !me->GetMap()->GetPlayersCountExceptGMs())
+            return;
+
         _events.Update(diff);
         while (uint32 eventId = _events.ExecuteEvent())
         {
@@ -102,17 +124,20 @@ struct npc_broken_shore_guldan : public ScriptedAI
                 case EVENT_ATTACK:
                     if (varian)
                         varian->Yell(99285);
-                    SummonWave(1);
+                    StartAttack(1);
                     break;
                 case EVENT_COUNTERATTACK:
-                    SummonWave(2);
+                    StartAttack(2);
+                    break;
+                case EVENT_CHECK_ATTACKERS:
+                    RestoreAttackers();
                     break;
                 case EVENT_ENTOURAGE:
                     if (varian)
                         varian->Yell(99300);
-                    SummonWave(3);
-                    SummonWave(4);
-                    SummonWave(5);
+                    SummonChampions(3);
+                    SummonChampions(4);
+                    SummonChampions(5);
                     _events.ScheduleEvent(EVENT_BRUTALLUS, 3000);
                     _events.ScheduleEvent(EVENT_TICHONDRIUS, 6000);
                     _events.ScheduleEvent(EVENT_WE_RETURN, 8000);
@@ -123,10 +148,10 @@ struct npc_broken_shore_guldan : public ScriptedAI
                     _events.ScheduleEvent(EVENT_EXTRACT, 33500);
                     break;
                 case EVENT_BRUTALLUS:
-                    SummonWave(6);
+                    SummonChampions(6);
                     break;
                 case EVENT_TICHONDRIUS:
-                    SummonWave(7);
+                    SummonChampions(7);
                     break;
                 case EVENT_WE_RETURN:
                     if (Creature* jaraxxus = script->GetCreature(NPC_LORD_JARAXXUS))
@@ -156,31 +181,48 @@ struct npc_broken_shore_guldan : public ScriptedAI
     }
 
 private:
-    void SummonWave(uint8 group)
+    void StartAttack(uint8 group)
+    {
+        _wave = group;
+        if (std::vector<TempSummonData> const* spawns = sObjectMgr->GetSummonGroup(me->GetMapId(), SUMMONER_TYPE_MAP, group))
+            for (TempSummonData const& spawn : *spawns)
+                _attackers.push_back({ spawn.entry, spawn.pos, {} });
+
+        RestoreAttackers();
+    }
+
+    void RestoreAttackers()
+    {
+        // Keep each position until its occupant dies. A despawn must not
+        // count as a kill or leave the party waiting for an absent demon.
+        Map* map = me->GetMap();
+        for (Attacker& attacker : _attackers)
+            if (!map->GetCreature(attacker.Guid))
+                if (TempSummon* demon = map->SummonCreature(attacker.Entry, attacker.Spawn))
+                {
+                    attacker.Guid = demon->GetGUID();
+                    demon->CastSpell(demon, SPELL_DEMON_PORTAL, true);
+                    if (Creature* varian = me->GetInstanceScript()->GetCreature(NPC_VARIAN))
+                        demon->AI()->AttackStart(varian);
+                }
+
+        if (!_attackers.empty())
+            _events.ScheduleEvent(EVENT_CHECK_ATTACKERS, 2000);
+    }
+
+    void SummonChampions(uint8 group)
     {
         std::list<TempSummon*> demons;
         me->GetMap()->SummonCreatureGroup(group, &demons);
-        _wave = group;
         for (TempSummon* demon : demons)
         {
             demon->CastSpell(demon, SPELL_DEMON_PORTAL, true);
-            if (group <= 2)
-            {
-                _attackers.insert(demon->GetGUID());
-                if (Creature* varian = me->GetInstanceScript()->GetCreature(NPC_VARIAN))
-                    demon->AI()->AttackStart(varian);
-            }
-            else
-            {
-                // These are the Legion's returning champions. Players are
-                // meant to witness their arrival, not defeat them here.
-                demon->SetReactState(REACT_PASSIVE);
-                demon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_NON_ATTACKABLE);
-            }
+            demon->SetReactState(REACT_PASSIVE);
+            demon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_NON_ATTACKABLE);
         }
     }
 
-    GuidUnorderedSet _attackers;
+    std::vector<Attacker> _attackers;
     EventMap _events;
     bool _started = false;
     uint8 _wave = 0;
