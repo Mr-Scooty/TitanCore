@@ -7840,7 +7840,8 @@ bool WorldObjectSpellConeTargetCheck::operator()(WorldObject* target)
     }
     else if (_spellInfo->HasAttribute(SPELL_ATTR0_CU_CONE_LINE))
     {
-        if (!_caster->HasInLine(target, _caster->GetObjectSize() + target->GetObjectSize()))
+        float width = _spellInfo->Width > 0.0f ? _spellInfo->Width : _caster->GetObjectSize();
+        if (!_caster->HasInLine(target, width + target->GetObjectSize()))
             return false;
     }
     else

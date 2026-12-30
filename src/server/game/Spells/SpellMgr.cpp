@@ -2522,6 +2522,23 @@ void SpellMgr::LoadSpellInfoCorrections()
 {
     uint32 oldMSTime = getMSTime();
 
+    // Broken Shore: Fel Eruption and both versions of Krosus's Fel Beam
+    // use target 129, a forward strip with width in SpellTargetRestrictions.
+    ApplySpellFix({ 218621, 182375, 221090 }, [](SpellInfo* spellInfo)
+    {
+        for (SpellEffectInfo const* effect : spellInfo->GetEffectsForDifficulty(DIFFICULTY_NONE))
+        {
+            if (!effect)
+                continue;
+
+            if (effect->TargetA.GetTarget() == TARGET_UNK_129)
+                const_cast<SpellEffectInfo*>(effect)->TargetA = SpellImplicitTargetInfo(TARGET_UNIT_CONE_ENEMY_104);
+            if (effect->TargetB.GetTarget() == TARGET_UNK_129)
+                const_cast<SpellEffectInfo*>(effect)->TargetB = SpellImplicitTargetInfo(TARGET_UNIT_CONE_ENEMY_104);
+        }
+        spellInfo->AttributesCu |= SPELL_ATTR0_CU_CONE_LINE;
+    });
+
     // Zen Pulse damages enemies around the selected ally. Target 132 is
     // unsupported in this client build's target table.
     ApplySpellFix({ 124081 }, [](SpellInfo* spellInfo)
