@@ -36,7 +36,8 @@ namespace LegionIntro
     {
         DATA_SUBDUE_GUARDIAN       = 20,
         DATA_REACTIVATE_GUARDIAN   = 21,
-        NPC_LIBRARY_KHADGAR        = 101628
+        NPC_LIBRARY_KHADGAR        = 101628,
+        GO_NOTABLE_ANTIQUITIES     = 253980
     };
 
     class KarazhanLibrary
@@ -46,6 +47,7 @@ namespace LegionIntro
 
         void Enter();
         void OnDeath(Unit* unit);
+        bool FoundTome() const { return _found; }
         void SetGuidData(uint32 type, ObjectGuid guid);
         void Update(uint32 diff, Player* player);
 
@@ -55,10 +57,15 @@ namespace LegionIntro
         void ApproachEntrance(Creature* creature);
         void PrepareGuardian(Creature* creature);
         void HandleEvent(uint32 eventId, Player* player, Creature* khadgar);
+        void SearchShelves(Creature* khadgar);
+        void RevealTome();
+        void OpenPortal(Creature* khadgar);
 
         StoryScenario& _story;
         EventMap _events;
         ObjectGuid _entrance;
+        ObjectGuid _orb;
+        ObjectGuid _portal;
         std::array<ObjectGuid, 6> _tomes;
         std::array<bool, 6> _destroyed = { };
         std::array<ObjectGuid, 3> _guardians;
@@ -66,6 +73,7 @@ namespace LegionIntro
         uint8 _subdued = 0;
         bool _calibrated = false;
         std::array<bool, 3> _reactivated = { };
+        bool _found = false;
     };
 }
 

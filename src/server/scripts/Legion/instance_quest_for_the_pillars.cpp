@@ -86,7 +86,9 @@ namespace
         SPELL_TRAP_SENTRY       = 194124,
         SPELL_PORTAL            = 200886,
         SPELL_PORTAL_TELEPORT   = 224316,
-        SPELL_ENTER_LIBRARY     = 202029
+        SPELL_ENTER_LIBRARY     = 202029,
+        SPELL_RETURN_TO_ARCHIVE = 215606,
+        SPELL_TO_MODERA         = 224317
     };
 
     enum KarazhanDialogue : uint32
@@ -162,6 +164,7 @@ namespace
     {
         { GO_ARCANE_BARRIER, GO_ARCANE_BARRIER },
         { GO_GUARDIANS_ARCANUM, GO_GUARDIANS_ARCANUM },
+        { GO_NOTABLE_ANTIQUITIES, GO_NOTABLE_ANTIQUITIES },
         { 0, 0 }
     };
 
@@ -227,7 +230,7 @@ public:
 
         void OnPlayerEnter(Player* player) override
         {
-            if (HasMission(player))
+            if (HasMission(player) || player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS) == QUEST_STATUS_COMPLETE)
                 if (InstanceScenario* scenario = instance->GetInstanceScenario())
                     scenario->SetCheckpoint(_checkpoint);
         }
@@ -268,6 +271,8 @@ public:
                 object->ApplyModFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE, !_bookReady);
             else if (object->GetEntry() == GO_ARCANE_BARRIER && _open)
                 object->SetGoState(GO_STATE_ACTIVE);
+            else if (object->GetEntry() == GO_NOTABLE_ANTIQUITIES)
+                object->ApplyModFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE, !_library || !_library->FoundTome());
         }
 
         void SetGuidData(uint32 type, ObjectGuid guid) override
@@ -391,6 +396,26 @@ public:
         void Update(uint32 diff) override
         {
             Player* player = Participant();
+            if (!player || player->IsBeingTeleported())
+                return;
+
+            // A player who abandons in the tower cannot use the raid exit.
+            // Finish an active flight before returning them to the archive.
+            if (player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS) == QUEST_STATUS_NONE)
+            {
+                if (!player->IsInFlight() && player->IsAlive())
+                    player->CastSpell(player, SPELL_RETURN_TO_ARCHIVE, true);
+                return;
+            }
+
+            // On a fresh instance after logout the final portal is gone, but
+            // the tome in the player's bag still belongs to Modera.
+            if (!_library && player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS) == QUEST_STATUS_COMPLETE)
+            {
+                player->CastSpell(player, SPELL_TO_MODERA, true);
+                return;
+            }
+
             if (_library)
             {
                 _library->Update(diff, player);

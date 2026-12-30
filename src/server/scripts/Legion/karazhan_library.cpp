@@ -17,6 +17,8 @@
 
 #include "karazhan_library.h"
 #include "Creature.h"
+#include "GameObject.h"
+#include "GameObjectAI.h"
 #include "MotionMaster.h"
 #include "ScriptedCreature.h"
 #include "TemporarySummon.h"
@@ -29,7 +31,9 @@ namespace
     {
         CRITERIA_TOME_DESTROYED    = 54690,
         CRITERIA_GUARDIAN_SUBDUED  = 54691,
-        CRITERIA_GUARDIAN_ENABLED  = 48313
+        CRITERIA_GUARDIAN_ENABLED  = 48313,
+        CRITERIA_TOME_RECOVERED    = 53990,
+        CRITERIA_INSTRUCTIONS      = 48316
     };
 
     enum LibraryActors : uint32
@@ -38,7 +42,10 @@ namespace
         NPC_ANCIENT_CURATOR      = 101363,
         NPC_SECOND_CURATOR       = 101792,
         NPC_ARCANE_KEEPER        = 101432,
-        NPC_ARCANE_DOOR          = 101413
+        NPC_ARCANE_DOOR          = 101413,
+        NPC_MYSTERIOUS_BOOK      = 101474,
+        ITEM_NOTABLE_ANTIQUITIES = 140635,
+        GO_PORTAL_TO_DALARAN     = 254004
     };
 
     enum LibrarySpells : uint32
@@ -52,7 +59,12 @@ namespace
         SPELL_ACTIVATION       = 200790,
         SPELL_REACTIVATION     = 201976,
         SPELL_ARCANE_BARRIER   = 189597,
-        SPELL_ARCANE_IMPACT    = 224254
+        SPELL_ARCANE_IMPACT    = 224254,
+        SPELL_CAMERA_SHAKE     = 220434,
+        SPELL_SCRYING_ORB      = 199797,
+        SPELL_ARCANE_BEAM      = 200635,
+        SPELL_MYSTERIOUS_BOOK  = 200109,
+        SPELL_TO_DALARAN       = 224317
     };
 
     enum LibraryDialogue : uint32
@@ -62,7 +74,13 @@ namespace
         SAY_REACTIVATE       = 103983,
         SAY_THREAT_DETECTED  = 104113,
         SAY_PROTECTION_MODE  = 104114,
-        SAY_ACQUIRING        = 104115
+        SAY_ACQUIRING        = 104115,
+        CONVERSATION_TOWER   = 3498,
+        CONVERSATION_PILLARS = 3499,
+        CONVERSATION_SEARCH  = 3500,
+        CONVERSATION_TOME    = 3502,
+        CONVERSATION_THARZUL = 3479,
+        CONVERSATION_MODERA  = 3501
     };
 
     enum LibraryEvents : uint32
@@ -75,7 +93,15 @@ namespace
         EVENT_CHECK_GUARDS,
         EVENT_ADJUST,
         EVENT_REACTIVATE,
-        EVENT_REINFORCE
+        EVENT_REINFORCE,
+        EVENT_TOWER,
+        EVENT_PILLARS,
+        EVENT_SEARCH,
+        EVENT_HIGHLIGHT,
+        EVENT_TAKE_BOOK,
+        EVENT_INSTRUCTIONS,
+        EVENT_PORTAL,
+        EVENT_FINISH
     };
 
     Position const TomePositions[] =
@@ -104,6 +130,24 @@ namespace
 
     Position const Entrance = { 1618.12f, 2375.98f, 232.01f, 5.38f };
     Position const Center = { 1635.38f, 2355.60f, 232.01f, 2.28f };
+    Position const ExitPortal = { 1644.89f, 2350.27f, 232.01f, 2.56f };
+
+    Position const ScryingPath[] =
+    {
+        { 1635.38f, 2355.60f, 234.01f },
+        { 1643.13f, 2369.72f, 234.83f },
+        { 1631.19f, 2373.48f, 234.00f },
+        { 1616.12f, 2360.60f, 235.30f },
+        { 1620.20f, 2347.94f, 234.15f },
+        { 1631.33f, 2339.92f, 235.10f },
+        { 1640.51f, 2338.45f, 234.78f }
+    };
+
+    bool HasTome(Player* player)
+    {
+        return player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS) == QUEST_STATUS_COMPLETE &&
+            player->HasItemCount(ITEM_NOTABLE_ANTIQUITIES);
+    }
 }
 
 void KarazhanLibrary::Enter()
@@ -238,7 +282,10 @@ void KarazhanLibrary::SetGuidData(uint32 type, ObjectGuid guid)
                 ApproachEntrance(guard);
                 _story.Credit(CRITERIA_GUARDIAN_ENABLED);
                 if (_story.Step() == STEP_KNOWLEDGE_IS_KEY)
+                {
                     _events.CancelEvent(EVENT_CHECK_GUARDS);
+                    _events.ScheduleEvent(EVENT_TOWER, 5300);
+                }
                 break;
             }
     }
@@ -246,14 +293,77 @@ void KarazhanLibrary::SetGuidData(uint32 type, ObjectGuid guid)
 
 void KarazhanLibrary::Update(uint32 diff, Player* player)
 {
-    if (!player || !player->IsAlive() || player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS) != QUEST_STATUS_INCOMPLETE)
+    if (!player || !player->IsAlive())
         return;
+
+    QuestStatus status = player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS);
+    if (status != QUEST_STATUS_INCOMPLETE && status != QUEST_STATUS_COMPLETE)
+        return;
+
+    // The chest fires event 53990 when opened, before a player with full
+    // bags can take its contents. Wait for the actual quest item.
+    if (_found && _story.Step() == STEP_KNOWLEDGE_IS_KEY && HasTome(player))
+    {
+        _story.Credit(CRITERIA_TOME_RECOVERED, player);
+        _story.Dialogue(CONVERSATION_THARZUL);
+        _events.ScheduleEvent(EVENT_INSTRUCTIONS, 6300);
+    }
 
     if (Creature* khadgar = _story.GetCreature(NPC_LIBRARY_KHADGAR))
     {
         _events.Update(diff);
         while (uint32 eventId = _events.ExecuteEvent())
             HandleEvent(eventId, player, khadgar);
+    }
+}
+
+void KarazhanLibrary::SearchShelves(Creature* khadgar)
+{
+    _story.Dialogue(CONVERSATION_SEARCH);
+    khadgar->CastSpell(khadgar, SPELL_CHANNEL, true);
+    if (TempSummon* orb = _story.instance->SummonCreature(NPC_MYSTERIOUS_BOOK, ScryingPath[0]))
+    {
+        _orb = orb->GetGUID();
+        orb->SetDisplayId(11686);
+        orb->SetCanFly(true);
+        orb->SetDisableGravity(true);
+        orb->CastSpell(orb, SPELL_SCRYING_ORB, true);
+        orb->SetSpeed(MOVE_FLIGHT, 6.0f);
+        orb->GetMotionMaster()->MoveSmoothPath(1, ScryingPath, std::size(ScryingPath), false, true);
+    }
+    _events.ScheduleEvent(EVENT_HIGHLIGHT, 14700);
+}
+
+void KarazhanLibrary::RevealTome()
+{
+    if (GameObject* book = _story.GetGameObject(GO_NOTABLE_ANTIQUITIES))
+    {
+        _found = true;
+        book->RemoveFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE);
+        if (TempSummon* focus = _story.instance->SummonCreature(NPC_MYSTERIOUS_BOOK, book->GetPosition(), nullptr, 30000))
+        {
+            focus->SetTempSummonType(TEMPSUMMON_TIMED_DESPAWN);
+            focus->SetDisplayId(11686);
+            focus->CastSpell(focus, SPELL_MYSTERIOUS_BOOK, true);
+            if (Creature* orb = _story.instance->GetCreature(_orb))
+            {
+                orb->CastSpell(focus, SPELL_ARCANE_BEAM, true);
+                orb->DespawnOrUnsummon(10000);
+            }
+        }
+        _events.ScheduleEvent(EVENT_TAKE_BOOK, 4000);
+    }
+    else
+        _events.ScheduleEvent(EVENT_HIGHLIGHT, 1000);
+}
+
+void KarazhanLibrary::OpenPortal(Creature* khadgar)
+{
+    if (GameObject* portal = khadgar->SummonGameObject(GO_PORTAL_TO_DALARAN, ExitPortal,
+        QuaternionData::fromEulerAnglesZYX(ExitPortal.GetOrientation(), 0.0f, 0.0f), DAY))
+    {
+        _portal = portal->GetGUID();
+        portal->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE);
     }
 }
 
@@ -318,6 +428,49 @@ void KarazhanLibrary::HandleEvent(uint32 eventId, Player* player, Creature* khad
             khadgar->CastSpell(khadgar, SPELL_CHANNEL, true);
             if (Creature* door = _story.instance->GetCreature(_entrance))
                 door->CastSpell(door, SPELL_ARCANE_BARRIER, true);
+            break;
+        case EVENT_TOWER:
+            player->CastSpell(player, SPELL_CAMERA_SHAKE, true);
+            _story.Dialogue(CONVERSATION_TOWER);
+            _events.ScheduleEvent(EVENT_PILLARS, 7250);
+            break;
+        case EVENT_PILLARS:
+            khadgar->RemoveAurasDueToSpell(SPELL_CHANNEL);
+            khadgar->SetWalk(false);
+            khadgar->GetMotionMaster()->MovePoint(4, Center);
+            _story.Dialogue(CONVERSATION_PILLARS);
+            _events.ScheduleEvent(EVENT_SEARCH, 12400);
+            break;
+        case EVENT_SEARCH:
+            SearchShelves(khadgar);
+            break;
+        case EVENT_HIGHLIGHT:
+            khadgar->RemoveAurasDueToSpell(SPELL_CHANNEL);
+            RevealTome();
+            break;
+        case EVENT_TAKE_BOOK:
+            if (_story.Step() == STEP_KNOWLEDGE_IS_KEY)
+                _story.Dialogue(CONVERSATION_TOME);
+            break;
+        case EVENT_INSTRUCTIONS:
+            khadgar->SetFacingToObject(player);
+            _story.Dialogue(CONVERSATION_MODERA);
+            _events.ScheduleEvent(EVENT_PORTAL, 14300);
+            _events.ScheduleEvent(EVENT_FINISH, 22300);
+            break;
+        case EVENT_PORTAL:
+            OpenPortal(khadgar);
+            break;
+        case EVENT_FINISH:
+            if (!_story.instance->GetGameObject(_portal))
+                OpenPortal(khadgar);
+            if (GameObject* portal = _story.instance->GetGameObject(_portal))
+            {
+                _story.Credit(CRITERIA_INSTRUCTIONS, player);
+                portal->RemoveFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE);
+            }
+            else
+                _events.ScheduleEvent(EVENT_FINISH, 1000);
             break;
         default:
             break;
@@ -412,8 +565,37 @@ struct npc_karazhan_library_guardian : public ScriptedAI
     }
 };
 
+struct go_notable_antiquities : public GameObjectAI
+{
+    explicit go_notable_antiquities(GameObject* object) : GameObjectAI(object) { }
+
+    bool GossipHello(Player* player, bool /*isUse*/) override
+    {
+        InstanceScript* story = go->GetInstanceScript();
+        return !story || story->GetData(DATA_STORY_STEP) != STEP_KNOWLEDGE_IS_KEY ||
+            go->HasFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE) || !player->IsWithinDistInMap(go, INTERACTION_DISTANCE) ||
+            player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS) != QUEST_STATUS_INCOMPLETE;
+    }
+};
+
+struct go_library_dalaran_portal : public GameObjectAI
+{
+    explicit go_library_dalaran_portal(GameObject* object) : GameObjectAI(object) { }
+
+    bool GossipHello(Player* player, bool isUse) override
+    {
+        if (isUse && !go->HasFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE) && player->IsAlive() &&
+            !player->IsBeingTeleported() && !player->IsInCombat() && HasTome(player) &&
+            player->IsWithinDistInMap(go, INTERACTION_DISTANCE))
+            player->CastSpell(player, SPELL_TO_DALARAN, true);
+        return true;
+    }
+};
+
 void AddSC_karazhan_library()
 {
     RegisterCreatureAI(npc_karazhan_agitated_tome);
     RegisterCreatureAI(npc_karazhan_library_guardian);
+    RegisterGameObjectAI(go_notable_antiquities);
+    RegisterGameObjectAI(go_library_dalaran_portal);
 }
