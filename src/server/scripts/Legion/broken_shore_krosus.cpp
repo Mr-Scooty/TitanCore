@@ -344,6 +344,7 @@ private:
                     }
                 if (Creature* varian = script->GetCreature(NPC_VARIAN))
                     varian->Yell(99249);
+                script->SetData(DATA_DEFEND_BANK, 1);
                 ChangeBanks();
                 break;
             case EVENT_SWITCH_BANKS:

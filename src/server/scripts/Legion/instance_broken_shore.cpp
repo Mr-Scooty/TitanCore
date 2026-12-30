@@ -247,6 +247,23 @@ public:
                 case NPC_LEGIONNAIRE_ZARDAK:
                     _beachDemons.insert(creature->GetGUID());
                     break;
+                case NPC_KIRIN_TOR_MAGE:
+                case NPC_KIRIN_TOR_MAGE_2:
+                case NPC_IRONFORGE_CANNONEER:
+                case NPC_GILNEAN_GUARD:
+                case NPC_GILNEAN_GUARD_2:
+                case NPC_GILNEAN_GUARD_3:
+                case NPC_GILNEAN_GUARD_4:
+                    creature->setActive(true);
+                    _troops.insert(creature->GetGUID());
+                    break;
+                case NPC_GNOMEREGAN_TINKERER:
+                case NPC_GNOMEREGAN_TINKERER_2:
+                case NPC_STORMWIND_KNIGHT:
+                case NPC_STORMWIND_KNIGHT_2:
+                    creature->setActive(true);
+                    _kingsGuard.insert(creature->GetGUID());
+                    break;
                 case NPC_ANCHOR_VEHICLE:
                 case NPC_ARGANOTH:
                 case NPC_GENN:
@@ -390,13 +407,29 @@ public:
             if (!target || target->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC))
                 return;
 
-            for (uint32 entry : { NPC_GENN, NPC_JAINA })
-                if (Creature* leader = GetCreature(entry))
-                    if (!leader->GetVictim() && !leader->IsInEvadeMode())
-                    {
-                        leader->SetHomePosition(target->GetHomePosition());
-                        leader->AI()->AttackStart(target);
-                    }
+            auto engage = [](Creature* ally, Creature* enemy)
+            {
+                if (ally && !ally->GetVictim() && !ally->IsInEvadeMode())
+                {
+                    ally->SetHomePosition(enemy->GetHomePosition());
+                    ally->AI()->AttackStart(enemy);
+                }
+            };
+            engage(GetCreature(NPC_GENN), target);
+            engage(GetCreature(NPC_JAINA), target);
+
+            // The leaders tank the Fel Lord while the troops take on the
+            // demons around his spire. Don't pull the next pack downhill.
+            std::vector<Creature*> defenders;
+            if (Step() == STORM_THE_BEACH)
+                for (ObjectGuid const& guid : _beachDemons)
+                    if (Creature* demon = instance->GetCreature(guid))
+                        if (demon->IsAlive() && demon->GetHomePosition().IsInDist(&target->GetHomePosition(), 28.0f))
+                            defenders.push_back(demon);
+
+            uint32 index = 0;
+            for (ObjectGuid const& guid : _troops)
+                engage(instance->GetCreature(guid), defenders.empty() ? target : defenders[index++ % defenders.size()]);
         }
 
         void BreakAnchor(Unit* unit)
@@ -573,12 +606,8 @@ public:
             }
         }
 
-        template<std::size_t N>
-        void March(Creature* leader, Position const (&route)[N], float offset, bool regroup = false, float row = 0.0f)
+        static void Halt(Creature* leader)
         {
-            if (!leader)
-                return;
-
             leader->SetReactState(REACT_PASSIVE);
             leader->CombatStop(true);
             leader->DeleteThreatList();
@@ -586,6 +615,24 @@ public:
             // A delayed restore of the caster's old facing starts a new,
             // stationary spline and would interrupt the march over the ice.
             leader->DoNotReacquireTarget();
+        }
+
+        static void FollowPath(Creature* actor, Position* path, std::size_t length, bool regroup)
+        {
+            Halt(actor);
+            if (regroup)
+                actor->NearTeleportTo(path[0]);
+            else
+                path[0] = actor->GetPosition();
+            actor->SetHomePosition(path[length - 1]);
+            actor->GetMotionMaster()->MoveSmoothPath(1, path, length);
+        }
+
+        template<std::size_t N>
+        void March(Creature* leader, Position const (&route)[N], float offset, bool regroup = false, float row = 0.0f)
+        {
+            if (!leader)
+                return;
 
             std::array<Position, N> path;
             for (std::size_t i = 0; i < N; ++i)
@@ -595,13 +642,62 @@ public:
                 path[i].m_positionX += row;
             }
 
-            if (regroup)
-                leader->NearTeleportTo(path.front());
-            else
-                path.front() = leader->GetPosition();
+            FollowPath(leader, path.data(), N, regroup);
+        }
 
-            leader->SetHomePosition(path.back());
-            leader->GetMotionMaster()->MoveSmoothPath(1, path.data(), path.size());
+        template<std::size_t N>
+        void MarchTroops(Position const (&route)[N], bool regroup = false)
+        {
+            uint32 index = 0;
+            for (ObjectGuid const& guid : _troops)
+            {
+                Creature* soldier = instance->GetCreature(guid);
+                if (!soldier)
+                    continue;
+
+                // Five abreast, using the local direction of the path. A
+                // constant map offset would take them off the sides of the ice.
+                float column = 1.5f * (index % 5) - 3.0f;
+                float behind = 1.8f * (1 + index / 5);
+                ++index;
+                std::array<Position, N> path;
+                for (std::size_t i = 0; i < N; ++i)
+                {
+                    float angle = route[i ? i - 1 : i].GetAngle(route[i + 1 < N ? i + 1 : i]);
+                    path[i] = route[i];
+                    path[i].m_positionX -= column * std::sin(angle);
+                    path[i].m_positionY += column * std::cos(angle);
+                }
+
+                // Stop each row behind the leaders. If a rank falls on the
+                // ramp, interpolate its height as well as its position.
+                std::size_t end = N - 1;
+                while (end > 1)
+                {
+                    Position& to = path[end];
+                    Position const& from = path[end - 1];
+                    float distance = from.GetExactDist(to);
+                    if (distance > behind + 0.1f)
+                    {
+                        float t = behind / distance;
+                        to.m_positionX += t * (from.m_positionX - to.m_positionX);
+                        to.m_positionY += t * (from.m_positionY - to.m_positionY);
+                        to.m_positionZ += t * (from.m_positionZ - to.m_positionZ);
+                        break;
+                    }
+                    behind = std::max(0.0f, behind - distance);
+                    --end;
+                }
+
+                FollowPath(soldier, path.data(), end + 1, regroup);
+            }
+        }
+
+        void RallyTroops()
+        {
+            for (ObjectGuid const& guid : _troops)
+                if (Creature* soldier = instance->GetCreature(guid))
+                    soldier->SetReactState(REACT_AGGRESSIVE);
         }
 
         void PresentCliff(Player* player)
@@ -658,6 +754,8 @@ public:
             _story.ScheduleEvent(CONVERSATION_ANCHORS, 36000);
             _story.ScheduleEvent(EVENT_REINFORCEMENTS, 18000);
 
+            _troops.insert(_kingsGuard.begin(), _kingsGuard.end());
+            RallyTroops();
             for (uint32 entry : { NPC_JAINA, NPC_GENN, NPC_VARIAN, NPC_MEKKATORQUE })
                 if (Creature* hero = GetCreature(entry))
                 {
@@ -709,6 +807,8 @@ public:
                 if (Step() == RAZE_THE_BLACK_CITY)
                     Credit(CITY_TWO);
             }
+            else if (type == DATA_DEFEND_BANK && Step() == KROSUS)
+                RallyTroops();
             else if (type == DATA_EXTRACT_SURVIVORS && Step() == STOP_GULDAN && _confronted)
             {
                 Credit(CONFRONT_GULDAN);
@@ -804,6 +904,7 @@ public:
             }
 
             Dialogue(CONVERSATION_CRUSADE);
+            RallyTroops();
             for (uint32 entry : { NPC_VARIAN, NPC_JAINA, NPC_GENN, NPC_MEKKATORQUE })
                 if (Creature* leader = GetCreature(entry))
                     leader->SetReactState(REACT_AGGRESSIVE);
@@ -838,13 +939,21 @@ public:
             for (uint32 entry : { NPC_JAINA, NPC_MEKKATORQUE, NPC_VARIAN, NPC_GENN })
                 if (Creature* leader = GetCreature(entry))
                 {
-                    leader->SetReactState(REACT_PASSIVE);
-                    leader->CombatStop(true);
-                    leader->DeleteThreatList();
-                    leader->GetMotionMaster()->Clear();
+                    Halt(leader);
                     Position start(1409.0f + rank * 2.0f, 2143.0f + rank, 21.8f, 5.0f);
                     leader->SetHomePosition(start);
                     leader->NearTeleportTo(start);
+                    ++rank;
+                }
+
+            rank = 0;
+            for (ObjectGuid const& guid : _troops)
+                if (Creature* soldier = instance->GetCreature(guid))
+                {
+                    Halt(soldier);
+                    Position start(1407.0f + (rank % 6) * 1.5f, 2148.0f + (rank / 6) * 1.5f, 21.8f, 5.0f);
+                    soldier->SetHomePosition(start);
+                    soldier->NearTeleportTo(start);
                     ++rank;
                 }
 
@@ -893,6 +1002,7 @@ public:
             March(GetCreature(NPC_JAINA), ToTheTomb, 1.5f);
             March(GetCreature(NPC_GENN), ToTheTomb, -1.5f);
             March(GetCreature(NPC_MEKKATORQUE), ToTheTomb, 3.0f);
+            MarchTroops(ToTheTomb);
             _story.ScheduleEvent(EVENT_READY_TO_FIGHT, 13000);
         }
 
@@ -916,6 +1026,7 @@ public:
                     return;
 
                 _confronted = true;
+                RallyTroops();
                 for (uint32 entry : { NPC_VARIAN, NPC_JAINA, NPC_GENN, NPC_MEKKATORQUE })
                     if (Creature* leader = GetCreature(entry))
                         leader->SetReactState(REACT_AGGRESSIVE);
@@ -933,6 +1044,7 @@ public:
                 case EVENT_CLIMB:
                     March(GetCreature(NPC_GENN), UpTheHill, 0.0f);
                     March(GetCreature(NPC_JAINA), UpTheHill, 2.0f);
+                    MarchTroops(UpTheHill);
                     _story.ScheduleEvent(CONVERSATION_CLIFF, 38000);
                     _story.ScheduleEvent(EVENT_CLIFF_SCENE, 67000);
                     break;
@@ -944,6 +1056,7 @@ public:
                     Dialogue(CONVERSATION_ADVANCE);
                     March(GetCreature(NPC_GENN), DownToVarian, 0.0f, true);
                     March(GetCreature(NPC_JAINA), DownToVarian, 2.0f, true);
+                    MarchTroops(DownToVarian, true);
                     _story.ScheduleEvent(EVENT_BOMBARDMENT, 3000);
                     break;
                 case EVENT_BOMBARDMENT:
@@ -964,6 +1077,7 @@ public:
                     March(GetCreature(NPC_JAINA), ToTheCrusade, 2.0f);
                     March(GetCreature(NPC_GENN), ToTheCrusade, -2.0f);
                     March(GetCreature(NPC_MEKKATORQUE), ToTheCrusade, 4.0f);
+                    MarchTroops(ToTheCrusade);
                     break;
                 case EVENT_RESCUE:
                     FreeScouts();
@@ -987,6 +1101,7 @@ public:
                     March(GetCreature(NPC_JAINA), ToTheHighlord, 1.5f);
                     March(GetCreature(NPC_GENN), ToTheHighlord, -1.5f);
                     March(GetCreature(NPC_MEKKATORQUE), ToTheHighlord, 3.0f);
+                    MarchTroops(ToTheHighlord);
                     break;
                 case EVENT_SECOND_BRIDGE:
                     if (Creature* jaina = GetCreature(NPC_JAINA))
@@ -1030,6 +1145,7 @@ public:
                     March(GetCreature(NPC_JAINA), AcrossTheChasm, 1.5f);
                     March(GetCreature(NPC_GENN), AcrossTheChasm, -1.5f);
                     March(GetCreature(NPC_MEKKATORQUE), AcrossTheChasm, 3.0f);
+                    MarchTroops(AcrossTheChasm);
                     _story.ScheduleEvent(EVENT_RIDGE, 20500);
                     break;
                 case EVENT_RIDGE:
@@ -1129,6 +1245,8 @@ public:
         bool _showingCliff = false;
         bool _descending = false;
         GuidUnorderedSet _beachDemons;
+        GuidSet _troops;
+        GuidSet _kingsGuard;
         GuidUnorderedSet _horde;
         GuidUnorderedSet _cliffArrivals;
         bool _showingCity = false;

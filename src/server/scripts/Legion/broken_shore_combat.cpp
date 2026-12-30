@@ -66,17 +66,24 @@ namespace
         SPELL_WHIRLWIND        = 41056,
         SPELL_THUNDERCLAP      = 84622,
         SPELL_ZAPMASTER        = 183621,
+        SPELL_SHOOT            = 185857,
+        SPELL_ARCANE_MISSILES  = 191293,
+        SPELL_FROSTFIRE_BOLT   = 199219,
+        SPELL_GILNEAN_RUSH     = 200396,
         SPELL_SHIELD_BLOCK     = 32587,
         SPELL_GLACIAL_SPIKE    = 199509,
         SPELL_SWIPE            = 200397,
         SPELL_WORGEN_FORM      = 199256,
+        SPELL_THREAT_5000      = 222584,
         SPELL_FOR_THE_ALLIANCE = 185265
     };
 
     enum CombatEvents : uint32
     {
         EVENT_ATTACK = 1,
-        EVENT_RALLY
+        EVENT_RALLY,
+        EVENT_RUSH,
+        EVENT_FROSTFIRE_BOLT
     };
 
     Position const FlightPath[] =
@@ -376,10 +383,20 @@ struct npc_broken_shore_alliance : public ScriptedAI
 {
     explicit npc_broken_shore_alliance(Creature* creature) : ScriptedAI(creature) { }
 
+    bool CanAIAttack(Unit const* target) const override
+    {
+        // The leaders hold Krosus at the water's edge. Keep the infantry
+        // free to defend the bank against the sentries and felblazes.
+        return target->GetEntry() != NPC_KROSUS || me->GetEntry() == NPC_VARIAN || me->GetEntry() == NPC_GENN ||
+            me->GetEntry() == NPC_JAINA || me->GetEntry() == NPC_MEKKATORQUE;
+    }
+
     void AttackStart(Unit* target) override
     {
         if (target && target->GetEntry() == NPC_KROSUS)
             AttackStartNoMove(target);
+        else if (IsRanged())
+            AttackStartCaster(target, 18.0f);
         else
             ScriptedAI::AttackStart(target);
     }
@@ -396,25 +413,40 @@ struct npc_broken_shore_alliance : public ScriptedAI
 
     void EnterCombat(Unit* /*who*/) override
     {
+        _events.Reset();
         switch (me->GetEntry())
         {
             case NPC_JAINA:
-            case 91353: // Kirin Tor Battle-Mage
-            case 97496:
-                _events.ScheduleEvent(EVENT_ATTACK, 1000);
+                DoCastSelf(SPELL_THREAT_5000, true);
+                _events.ScheduleEvent(EVENT_ATTACK, 3000);
                 break;
             case NPC_GENN:
                 if (!me->HasAura(SPELL_WORGEN_FORM))
                     DoCastSelf(SPELL_WORGEN_FORM, true);
-                _events.ScheduleEvent(EVENT_ATTACK, 3000);
+                DoCastSelf(SPELL_THREAT_5000, true);
+                _events.ScheduleEvent(EVENT_ATTACK, 11000);
                 _events.ScheduleEvent(EVENT_RALLY, 8000);
+                break;
+            case NPC_KIRIN_TOR_MAGE:
+            case NPC_KIRIN_TOR_MAGE_2:
+                _events.ScheduleEvent(EVENT_ATTACK, 1000);
+                _events.ScheduleEvent(EVENT_FROSTFIRE_BOLT, 6000);
+                break;
+            case NPC_GILNEAN_GUARD:
+            case NPC_GILNEAN_GUARD_2:
+            case NPC_GILNEAN_GUARD_3:
+            case NPC_GILNEAN_GUARD_4:
+                _events.ScheduleEvent(EVENT_RUSH, 500);
+                _events.ScheduleEvent(EVENT_ATTACK, 1500);
+                break;
+            case NPC_GNOMEREGAN_TINKERER:
+            case NPC_GNOMEREGAN_TINKERER_2:
+                _events.ScheduleEvent(EVENT_ATTACK, 2000);
                 break;
             case NPC_VARIAN:
             case NPC_MEKKATORQUE:
-            case 91949: // Gnomeregan Tinkerer
-            case 92122:
-            case 94209: // Stormwind Knight
-            case 97503:
+            case NPC_STORMWIND_KNIGHT:
+            case NPC_STORMWIND_KNIGHT_2:
                 _events.ScheduleEvent(EVENT_ATTACK, urand(2500, 5000));
                 break;
             default:
@@ -437,39 +469,84 @@ struct npc_broken_shore_alliance : public ScriptedAI
                 DoCastSelf(SPELL_FOR_THE_ALLIANCE);
                 _events.ScheduleEvent(EVENT_RALLY, 30000);
                 break;
+            case EVENT_RUSH:
+                DoCastVictim(SPELL_GILNEAN_RUSH);
+                _events.ScheduleEvent(EVENT_RUSH, urand(10000, 20000));
+                break;
+            case EVENT_FROSTFIRE_BOLT:
+                DoCastVictim(SPELL_FROSTFIRE_BOLT);
+                _events.ScheduleEvent(EVENT_FROSTFIRE_BOLT, 8000);
+                break;
             case EVENT_ATTACK:
                 switch (me->GetEntry())
                 {
                     case NPC_GENN:
                         DoCastVictim(SPELL_SWIPE);
+                        _events.ScheduleEvent(EVENT_ATTACK, 11000);
+                        break;
+                    case NPC_JAINA:
+                        DoCastVictim(SPELL_GLACIAL_SPIKE);
+                        _events.ScheduleEvent(EVENT_ATTACK, 3000);
+                        break;
+                    case NPC_KIRIN_TOR_MAGE:
+                    case NPC_KIRIN_TOR_MAGE_2:
+                        DoCastVictim(SPELL_ARCANE_MISSILES);
+                        _events.ScheduleEvent(EVENT_ATTACK, 8000);
+                        break;
+                    case NPC_GILNEAN_GUARD:
+                    case NPC_GILNEAN_GUARD_2:
+                    case NPC_GILNEAN_GUARD_3:
+                    case NPC_GILNEAN_GUARD_4:
+                        DoCastVictim(SPELL_SWIPE);
+                        _events.ScheduleEvent(EVENT_ATTACK, urand(5000, 8000));
                         break;
                     case NPC_VARIAN:
                         DoCastSelf(SPELL_WHIRLWIND);
+                        _events.ScheduleEvent(EVENT_ATTACK, 6000);
                         break;
                     case NPC_MEKKATORQUE:
                         DoCastAOE(SPELL_THUNDERCLAP);
+                        _events.ScheduleEvent(EVENT_ATTACK, 6000);
                         break;
-                    case 91949:
-                    case 92122:
+                    case NPC_GNOMEREGAN_TINKERER:
+                    case NPC_GNOMEREGAN_TINKERER_2:
                         DoCastVictim(SPELL_ZAPMASTER);
+                        _events.ScheduleEvent(EVENT_ATTACK, urand(2000, 3000));
                         break;
-                    case 94209:
-                    case 97503:
+                    case NPC_STORMWIND_KNIGHT:
+                    case NPC_STORMWIND_KNIGHT_2:
                         DoCastSelf(SPELL_SHIELD_BLOCK);
+                        _events.ScheduleEvent(EVENT_ATTACK, 6000);
                         break;
                     default:
-                        DoCastVictim(SPELL_GLACIAL_SPIKE);
                         break;
                 }
-                _events.ScheduleEvent(EVENT_ATTACK, 6000);
                 break;
             default:
                 break;
         }
-        DoMeleeAttackIfReady();
+        if (me->GetEntry() == NPC_IRONFORGE_CANNONEER)
+            DoSpellAttackIfReady(SPELL_SHOOT);
+        else if (!IsRanged())
+            DoMeleeAttackIfReady();
     }
 
 private:
+    bool IsRanged() const
+    {
+        switch (me->GetEntry())
+        {
+            case NPC_KIRIN_TOR_MAGE:
+            case NPC_KIRIN_TOR_MAGE_2:
+            case NPC_IRONFORGE_CANNONEER:
+            case NPC_GNOMEREGAN_TINKERER:
+            case NPC_GNOMEREGAN_TINKERER_2:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     EventMap _events;
 };
 

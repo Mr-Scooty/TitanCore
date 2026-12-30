@@ -92,6 +92,17 @@ namespace BrokenShore
         NPC_JAINA                = 90714,
         NPC_VARIAN               = 90713,
         NPC_MEKKATORQUE          = 90716,
+        NPC_KIRIN_TOR_MAGE       = 91353,
+        NPC_KIRIN_TOR_MAGE_2     = 97496,
+        NPC_IRONFORGE_CANNONEER  = 92586,
+        NPC_GILNEAN_GUARD        = 93219,
+        NPC_GILNEAN_GUARD_2      = 97486,
+        NPC_GILNEAN_GUARD_3      = 101056,
+        NPC_GILNEAN_GUARD_4      = 101057,
+        NPC_GNOMEREGAN_TINKERER  = 91949,
+        NPC_GNOMEREGAN_TINKERER_2 = 92122,
+        NPC_STORMWIND_KNIGHT     = 94209,
+        NPC_STORMWIND_KNIGHT_2   = 97503,
         NPC_DREADHOUND           = 90686,
         NPC_LEGIONNAIRE_KURDUZ   = 109591,
         NPC_LEGIONNAIRE_RAKKAN   = 109604,
@@ -172,6 +183,7 @@ namespace BrokenShore
         DATA_PRISONER_RESCUED,
         DATA_RESCUED,
         DATA_DEMON_SLAIN,
+        DATA_DEFEND_BANK,
         DATA_EXTRACT_SURVIVORS
     };
 
