@@ -40,6 +40,7 @@ void AddSC_broken_shore_krosus();
 void AddSC_broken_shore_finale();
 void AddSC_instance_broken_shore();
 void AddSC_the_fallen_lion();
+void AddSC_demons_among_us();
 
 void AddLegionScripts()
 {
@@ -62,4 +63,5 @@ void AddLegionScripts()
     AddSC_broken_shore_finale();
     AddSC_instance_broken_shore();
     AddSC_the_fallen_lion();
+    AddSC_demons_among_us();
 }
