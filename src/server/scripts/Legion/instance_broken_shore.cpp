@@ -20,6 +20,7 @@
 #include "Creature.h"
 #include "CreatureAI.h"
 #include "GameObject.h"
+#include "GameObjectAI.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -45,7 +46,9 @@ namespace
         EVENT_CLIFF_SCENE,
         EVENT_DESCEND,
         EVENT_BOMBARDMENT,
-        EVENT_REINFORCEMENTS
+        EVENT_REINFORCEMENTS,
+        EVENT_TO_THE_CRUSADE,
+        EVENT_RESCUE
     };
 
     Position const Portal = { 1241.09f, 2442.19f, 44.02f, 3.002f };
@@ -94,6 +97,15 @@ namespace
         { 1116.000f, 2480.000f, 38.116f }
     };
 
+    Position const ToTheCrusade[] =
+    {
+        { 1161.000f, 2451.000f, 33.528f },
+        { 1157.870f, 2416.565f, 32.591f },
+        { 1155.000f, 2385.000f, 27.645f },
+        { 1128.120f, 2353.080f, 20.971f },
+        { 1107.000f, 2328.000f, 20.142f }
+    };
+
     ObjectData const Actors[] =
     {
         { NPC_ARGANOTH, NPC_ARGANOTH },
@@ -118,6 +130,7 @@ public:
         player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_TOMB_OF_SARGERAS);
         player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_CANNONBALLS);
         player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_CLIFF);
+        player->GetSceneMgr().CancelSceneByPackageId(PACKAGE_BLACK_CITY);
         player->RemoveDynObject(SPELL_STAGE_TWO_SIGHT);
         player->RemoveAurasDueToSpell(SPELL_STAGE_TWO_SIGHT);
     }
@@ -222,6 +235,10 @@ public:
                             CollapsePortal(unit);
                     }
                     break;
+                case RAZE_THE_BLACK_CITY:
+                    if (unit->GetPositionY() < 2380.0f)
+                        RazeCity(unit);
+                    break;
                 default:
                     break;
             }
@@ -244,13 +261,20 @@ public:
             if (!anchor || anchor->GetEntry() != NPC_ANCHOR_VEHICLE || ++_crystals[anchor->GetGUID()] != 3)
                 return;
 
-            if (GameObject* spire = anchor->FindNearestGameObject(GO_SPIRE_OF_WOE, 10.0f))
+            bool siegeCannon = Step() == RAZE_THE_BLACK_CITY;
+            if (GameObject* spire = anchor->FindNearestGameObject(siegeCannon ? GO_SIEGE_CANNON : GO_SPIRE_OF_WOE, 10.0f))
             {
                 spire->SetGoState(GO_STATE_ACTIVE);
                 spire->SetRespawnTime(DAY);
                 spire->UpdateObjectVisibility();
             }
             anchor->DespawnOrUnsummon(1000);
+            if (siegeCannon)
+            {
+                Credit(CITY_TEN);
+                return;
+            }
+
             switch (++_spires)
             {
                 case 1:
@@ -443,6 +467,12 @@ public:
             if (!player || !player->IsAlive() || !OnMission(player))
                 return;
 
+            if (type == DATA_CITY_ARRIVAL && _showingCity && _cityArrivals.insert(guid).second)
+            {
+                player->CastSpell(player, SPELL_STAGE_THREE_PORT, true);
+                return;
+            }
+
             // One player may have skipped the pan and reached Varian before
             // the others have received their scene's teleport trigger.
             if (type == DATA_CLIFF_ARRIVAL && (_showingCliff || _descending) && _cliffArrivals.insert(guid).second)
@@ -504,6 +534,102 @@ public:
                 portal->SetRespawnTime(DAY);
                 portal->UpdateObjectVisibility();
             }
+
+            Dialogue(CONVERSATION_REGROUP);
+            _story.ScheduleEvent(EVENT_TO_THE_CRUSADE, 39500);
+            _story.ScheduleEvent(EVENT_RESCUE, 62000);
+        }
+
+        void SetData(uint32 type, uint32 value) override
+        {
+            if (type == DATA_CITY_OBJECTIVE)
+            {
+                if (Step() == RAZE_THE_BLACK_CITY && (value == CITY_TWO || value == CITY_TEN))
+                    Credit(value);
+            }
+            else
+                StoryScenario::SetData(type, value);
+        }
+
+        void RazeCity(Unit* unit)
+        {
+            // CriteriaTree 42770 sums the four counters with their client
+            // weights. Kills, vehicles and freed prisoners all feed that tree.
+            switch (unit->GetEntry())
+            {
+                case NPC_ANCHORING_CRYSTAL:
+                    BreakAnchor(unit);
+                    break;
+                case NPC_SHIELDED_ANCHOR:
+                    for (uint32 entry : { GO_PORTAL_ONE, GO_PORTAL_TWO, GO_PORTAL_THREE, GO_PORTAL_FOUR })
+                        if (GameObject* portal = unit->FindNearestGameObject(entry, 18.0f))
+                        {
+                            portal->SetGoState(GO_STATE_ACTIVE);
+                            portal->SetRespawnTime(DAY);
+                            portal->UpdateObjectVisibility();
+                            break;
+                        }
+                    Credit(CITY_TEN);
+                    break;
+                case NPC_UNATTENDED_CANNON:
+                case NPC_FELGUARD_INVADER:
+                case NPC_FELFIRE_IMP:
+                case NPC_WRATHGUARD_DREADBLADE:
+                case NPC_BURNING_TERRORHOUND:
+                    Credit(CITY_ONE);
+                    break;
+                case NPC_ENSLAVED_DAWNBRINGER:
+                case NPC_FELSLAG_IMP:
+                case NPC_GRINNING_SHADOWSTALKER:
+                case NPC_LIVING_FELBLAZE:
+                case NPC_EREDAR_CHAOS_GUARD:
+                    Credit(CITY_FIVE);
+                    break;
+                case NPC_ANOSTRONOTH:
+                case NPC_CITY_PAINBRINGER:
+                case NPC_MALIFICUS:
+                case NPC_FEL_LORD_ZARNOZ:
+                case NPC_FEL_LORD_RAKAZ:
+                case NPC_MOTHER_VIRILA:
+                case NPC_DARK_WORSHIPPER:
+                case NPC_FEL_LORD_DUKAZ:
+                case NPC_INFERNAL_SIEGEBREAKER:
+                case NPC_BURNING_SENTRY:
+                case NPC_SHADOWSWORN_HARBINGER:
+                case NPC_SOULBOUND_DESTRUCTOR:
+                    Credit(CITY_TEN);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        void FreeScouts()
+        {
+            instance->GetInstanceScenario()->SetCheckpoint(5025);
+            if (Creature* varian = GetCreature(NPC_VARIAN))
+            {
+                std::list<GameObject*> cages;
+                varian->GetGameObjectListWithEntryInGrid(cages, GO_LEGION_CAGE_PATH, 50.0f);
+                for (GameObject* cage : cages)
+                    cage->AI()->DoAction(ACTION_RESCUE);
+            }
+
+            Dialogue(CONVERSATION_CRUSADE);
+            for (uint32 entry : { NPC_VARIAN, NPC_JAINA, NPC_GENN, NPC_MEKKATORQUE })
+                if (Creature* leader = GetCreature(entry))
+                    leader->SetReactState(REACT_AGGRESSIVE);
+        }
+
+        void PresentCity(Player* player)
+        {
+            if (!player->IsAlive() || !OnMission(player) || player->IsBeingTeleported() ||
+                player->GetSceneMgr().GetActiveSceneCount(PACKAGE_BLACK_CITY) || _cityArrivals.count(player->GetGUID()))
+                return;
+
+            player->ExitVehicle();
+            player->CombatStopWithPets(true);
+            player->CastSpell(player, SPELL_STAGE_THREE_SCENE, true);
         }
 
         void HandleStoryEvent(uint32 eventId)
@@ -541,6 +667,15 @@ public:
                     break;
                 case EVENT_REINFORCEMENTS:
                     SendReinforcement();
+                    break;
+                case EVENT_TO_THE_CRUSADE:
+                    March(GetCreature(NPC_VARIAN), ToTheCrusade, 0.0f);
+                    March(GetCreature(NPC_JAINA), ToTheCrusade, 2.0f);
+                    March(GetCreature(NPC_GENN), ToTheCrusade, -2.0f);
+                    March(GetCreature(NPC_MEKKATORQUE), ToTheCrusade, 4.0f);
+                    break;
+                case EVENT_RESCUE:
+                    FreeScouts();
                     break;
                 default:
                     Dialogue(eventId);
@@ -591,6 +726,15 @@ public:
                                 ReachVarian(player);
                         });
                     break;
+                case THE_HIGHLORD:
+                    if (!_showingCity)
+                    {
+                        _story.Reset();
+                        _showingCity = true;
+                        instance->GetInstanceScenario()->SetCheckpoint(5025);
+                    }
+                    ForParticipants([this](Player* player) { PresentCity(player); });
+                    break;
                 default:
                     break;
             }
@@ -611,6 +755,8 @@ public:
         bool _descending = false;
         GuidUnorderedSet _beachDemons;
         GuidUnorderedSet _cliffArrivals;
+        bool _showingCity = false;
+        GuidUnorderedSet _cityArrivals;
         ObjectGuid _commandShip;
         ObjectGuid _reinforcement;
     };

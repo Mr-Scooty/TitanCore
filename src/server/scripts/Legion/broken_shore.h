@@ -105,6 +105,31 @@ namespace BrokenShore
         NPC_SHIELDED_ANCHOR      = 101667,
         NPC_PORTAL_FOCUS         = 55091,
         NPC_COMMAND_SHIP         = 101103,
+        NPC_ARGENT_SCOUT         = 92121,
+        NPC_ARGENT_CAPTIVE       = 105217,
+        NPC_DAWNBRINGER          = 94223,
+        NPC_DAWNBRINGER_FEMALE   = 97502,
+        NPC_UNATTENDED_CANNON    = 100959,
+        NPC_FELFIRE_IMP          = 90506,
+        NPC_INFERNAL_SIEGEBREAKER = 91967,
+        NPC_FELGUARD_INVADER     = 91970,
+        NPC_LIVING_FELBLAZE      = 94189,
+        NPC_BURNING_SENTRY       = 94190,
+        NPC_BURNING_TERRORHOUND  = 94191,
+        NPC_SOULBOUND_DESTRUCTOR = 97510,
+        NPC_MOTHER_VIRILA        = 100621,
+        NPC_FELSLAG_IMP          = 102696,
+        NPC_ANOSTRONOTH          = 102698,
+        NPC_CITY_PAINBRINGER     = 102701,
+        NPC_WRATHGUARD_DREADBLADE = 102702,
+        NPC_FEL_LORD_DUKAZ       = 102703,
+        NPC_FEL_LORD_ZARNOZ      = 102704,
+        NPC_FEL_LORD_RAKAZ       = 102705,
+        NPC_GRINNING_SHADOWSTALKER = 102706,
+        NPC_MALIFICUS            = 110614,
+        NPC_ENSLAVED_DAWNBRINGER = 110615,
+        NPC_DARK_WORSHIPPER      = 110616,
+        NPC_SHADOWSWORN_HARBINGER = 110617,
         NPC_TIRION               = 91951,
         NPC_KROSUS               = 90544,
         NPC_GULDAN               = 94276
@@ -112,13 +137,16 @@ namespace BrokenShore
 
     enum Actions : int32
     {
-        ACTION_LAND = 1
+        ACTION_LAND = 1,
+        ACTION_RESCUE
     };
 
     enum Data : uint32
     {
         DATA_CLIFF_ARRIVAL = 10,
-        DATA_CITY_ARRIVAL
+        DATA_CITY_ARRIVAL,
+        DATA_CITY_OBJECTIVE,
+        DATA_RESCUED
     };
 
     enum Conversations : uint32
@@ -136,6 +164,8 @@ namespace BrokenShore
         CONVERSATION_PORTAL      = 1042,
         CONVERSATION_ANCHORS     = 1043,
         CONVERSATION_INFERNALS   = 1050,
+        CONVERSATION_CRUSADE     = 1750,
+        CONVERSATION_REGROUP     = 1751,
         CONVERSATION_SECOND_SPIRE = 2865
     };
 
@@ -145,6 +175,11 @@ namespace BrokenShore
         GO_WRECK            = 251604,
         GO_SPIRE_OF_WOE     = 240194,
         GO_LEGION_GATEWAY   = 240211,
+        GO_SIEGE_CANNON     = 240214,
+        GO_PORTAL_ONE       = 254015,
+        GO_PORTAL_TWO       = 254016,
+        GO_PORTAL_THREE     = 254017,
+        GO_PORTAL_FOUR      = 254018,
         GO_LEGION_CAGE      = 240535,
         GO_LEGION_CAGE_PATH = 248819
     };

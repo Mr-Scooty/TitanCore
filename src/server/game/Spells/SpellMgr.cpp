@@ -2539,11 +2539,13 @@ void SpellMgr::LoadSpellInfoCorrections()
         spellInfo->AttributesCu |= SPELL_ATTR0_CU_CONE_LINE;
     });
 
-    // 7.3.5 uses effect 15 for scene teleports. These stage transitions
-    // have no delay or visual kit and use the regular DB destination.
+    // The scene sends the transfer event during the fade to black. In
+    // particular, 181546 must not acquire a missile travel time based on
+    // the distance from the player's last kill to the crevasse.
     ApplySpellFix({ 199358, 227791, 181546 }, [](SpellInfo* spellInfo)
     {
         const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->Effect = SPELL_EFFECT_TELEPORT_UNITS;
+        spellInfo->Speed = 0.0f;
     });
 
     // Zen Pulse damages enemies around the selected ally. Target 132 is

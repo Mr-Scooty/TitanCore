@@ -42,6 +42,22 @@ namespace
         SPELL_BEAM_TO_PORTAL   = 182435,
         SPELL_CHAOS_BOLT       = 211571,
         SPELL_ERUPTING_SLAM    = 183707,
+        SPELL_FELFIRE_BOLT     = 180327,
+        SPELL_FEL_IMMOLATION   = 218765,
+        SPELL_SHADOW_TORRENT   = 183378,
+        SPELL_SHADOW_REND      = 203109,
+        SPELL_FEL_RAIN         = 218760,
+        SPELL_SHADOW_VOLLEY    = 207422,
+        SPELL_SLUMBER_FOG      = 217003,
+        SPELL_CARRION_SWARM    = 224981,
+        SPELL_FEL_SLAGBLAST    = 181947,
+        SPELL_IMMOLATING_BLAST = 203609,
+        SPELL_ARCANE_BITE      = 182566,
+        SPELL_SHADOW_BOLT      = 183345,
+        SPELL_CORRUPTION       = 202833,
+        SPELL_UNHOLY_FRENZY    = 202419,
+        SPELL_SHADOWSTRIKE     = 202821,
+        SPELL_BROKEN_MIND      = 219963,
         SPELL_WHIRLWIND        = 41056,
         SPELL_THUNDERCLAP      = 84622,
         SPELL_ZAPMASTER        = 183621,
@@ -188,6 +204,14 @@ struct npc_broken_shore_demon : public ScriptedAI
     void Reset() override
     {
         _events.Reset();
+        _rotation = 0;
+        if (me->GetEntry() == NPC_ENSLAVED_DAWNBRINGER)
+            DoCastSelf(SPELL_BROKEN_MIND, true);
+    }
+
+    bool CanAIAttack(Unit const* target) const override
+    {
+        return !target->HasAura(SPELL_STAGE_TWO_SCENE) && !target->HasAura(SPELL_STAGE_THREE_SCENE);
     }
 
     void EnterCombat(Unit* /*who*/) override
@@ -211,36 +235,74 @@ struct npc_broken_shore_demon : public ScriptedAI
 
         if (_events.ExecuteEvent() == EVENT_ATTACK)
         {
+            ++_rotation;
             switch (me->GetEntry())
             {
                 case NPC_DREADHOUND:
+                case NPC_BURNING_TERRORHOUND:
                     DoCastVictim(SPELL_LEAPING_RUSH);
                     break;
                 case NPC_FEL_LORD_KURDUZ:
+                case NPC_FEL_LORD_DUKAZ:
+                case NPC_FEL_LORD_ZARNOZ:
+                case NPC_FEL_LORD_RAKAZ:
                     DoCastAOE(SPELL_FEL_SMASH);
                     break;
                 case NPC_FEL_LORD_RAKKAN:
                     DoCastAOE(SPELL_FEL_WHIRLWIND);
                     break;
                 case NPC_FEL_LORD_ZARDAK:
+                case NPC_BURNING_SENTRY:
                     DoCastAOE(SPELL_FEL_ERUPTION);
                     break;
                 case NPC_EREDAR_CHAOS_GUARD:
                     DoCastVictim(SPELL_CHAOS_BOLT);
                     break;
                 case NPC_MOARG_PAINBRINGER:
+                case NPC_CITY_PAINBRINGER:
                     DoCastAOE(SPELL_ERUPTING_SLAM);
+                    break;
+                case NPC_FELFIRE_IMP:
+                    DoCastVictim(SPELL_FELFIRE_BOLT);
+                    break;
+                case NPC_INFERNAL_SIEGEBREAKER:
+                    DoCastSelf(SPELL_FEL_IMMOLATION);
+                    break;
+                case NPC_SOULBOUND_DESTRUCTOR:
+                    DoCastSelf(_rotation % 2 ? SPELL_SHADOW_REND : SPELL_SHADOW_TORRENT);
+                    break;
+                case NPC_MOTHER_VIRILA:
+                    DoCastSelf(SPELL_FEL_RAIN);
+                    break;
+                case NPC_ANOSTRONOTH:
+                case NPC_MALIFICUS:
+                    DoCastAOE(_rotation % 3 == 0 ? SPELL_SLUMBER_FOG : _rotation % 3 == 1 ? SPELL_SHADOW_VOLLEY : SPELL_CARRION_SWARM);
+                    break;
+                case NPC_FELSLAG_IMP:
+                    DoCastVictim(_rotation % 2 ? SPELL_IMMOLATING_BLAST : SPELL_FEL_SLAGBLAST);
+                    break;
+                case NPC_GRINNING_SHADOWSTALKER:
+                    DoCastVictim(SPELL_ARCANE_BITE);
+                    break;
+                case NPC_DARK_WORSHIPPER:
+                    DoCastVictim(_rotation % 3 ? SPELL_SHADOW_BOLT : SPELL_CORRUPTION);
+                    break;
+                case NPC_SHADOWSWORN_HARBINGER:
+                    DoCastSelf(_rotation % 2 ? SPELL_UNHOLY_FRENZY : SPELL_SHADOWSTRIKE);
                     break;
                 default:
                     break;
             }
-            _events.ScheduleEvent(EVENT_ATTACK, me->GetEntry() == NPC_EREDAR_CHAOS_GUARD ? 4000 : urand(9000, 14000));
+            bool caster = me->GetEntry() == NPC_EREDAR_CHAOS_GUARD || me->GetEntry() == NPC_FELFIRE_IMP ||
+                me->GetEntry() == NPC_DARK_WORSHIPPER || me->GetEntry() == NPC_FELSLAG_IMP;
+            _events.ScheduleEvent(EVENT_ATTACK, caster ? 4000 : urand(9000, 14000));
         }
         DoMeleeAttackIfReady();
     }
 
 private:
     EventMap _events;
+    uint32 _rotation = 0;
 };
 
 struct npc_broken_shore_alliance : public ScriptedAI

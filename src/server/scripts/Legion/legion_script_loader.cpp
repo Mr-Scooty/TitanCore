@@ -35,6 +35,7 @@ namespace
 void AddSC_stormwind_harbor();
 void AddSC_broken_shore();
 void AddSC_broken_shore_combat();
+void AddSC_broken_shore_city();
 void AddSC_instance_broken_shore();
 
 void AddLegionScripts()
@@ -46,5 +47,6 @@ void AddLegionScripts()
     AddSC_stormwind_harbor();
     AddSC_broken_shore();
     AddSC_broken_shore_combat();
+    AddSC_broken_shore_city();
     AddSC_instance_broken_shore();
 }
