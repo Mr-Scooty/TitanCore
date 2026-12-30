@@ -16,9 +16,12 @@
  */
 
 #include "legion_scenario.h"
+#include "AreaTrigger.h"
+#include "AreaTriggerAI.h"
 #include "Creature.h"
 #include "GameObject.h"
 #include "MotionMaster.h"
+#include "ObjectAccessor.h"
 #include "PassiveAI.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
@@ -63,14 +66,23 @@ namespace
         NPC_MAGNI            = 106697,
         NPC_HAZADUUM         = 109499,
         NPC_FELGUARD         = 109527,
-        NPC_ECHO_OF_ALGALON  = 109529
+        NPC_ECHO_OF_ALGALON  = 109529,
+        NPC_BEAMING_EYE      = 106053,
+        GO_FEL_BARRIER       = 251599
     };
 
     enum ExpeditionSpells : uint32
     {
         SPELL_GLUTTONOUS_SHADOWS = 206922,
         SPELL_SHOOT              = 184640,
-        SPELL_ARCANE_BLAST       = 183077
+        SPELL_ARCANE_BLAST       = 183077,
+        SPELL_CHANNEL            = 189654,
+        SPELL_SHADOW_TORTURE     = 204125,
+        SPELL_SHADOW_BOLT        = 183345,
+        SPELL_FEL_CLEAVE         = 215925,
+        SPELL_BEAMING_EYE        = 210157,
+        SPELL_BEAMING_GAZE       = 210161,
+        SPELL_GAZE_HIT           = 210160
     };
 
     enum ExpeditionDialogue : uint32
@@ -83,7 +95,11 @@ namespace
         CONVERSATION_THE_SPEAKER  = 2839,
         CONVERSATION_THE_PILLARS  = 2840,
         WHISPER_UNSEEN_FORCES     = 30489,
-        SAY_INCIDENT_REPORT       = 115430
+        SAY_INCIDENT_REPORT       = 115430,
+        SAY_MUCH_BETTER           = 117062,
+        SAY_THE_LEGION            = 115541,
+        MENU_DISPEL               = 20460,
+        TEXT_DISPEL               = 30620
     };
 
     enum ExpeditionEvents : uint32
@@ -95,7 +111,16 @@ namespace
         EVENT_ESCAPE,
         EVENT_DEFENSES,
         EVENT_HURRY,
-        EVENT_PRISONER
+        EVENT_PRISONER,
+        EVENT_BARRIER,
+        EVENT_GUIDE_LEAVES,
+        EVENT_DISPEL,
+        EVENT_RESCUE
+    };
+
+    enum ExpeditionActions : uint32
+    {
+        DATA_DISPEL = 10
     };
 
     ObjectData const Actors[] =
@@ -106,6 +131,12 @@ namespace
         { NPC_MAGNI, NPC_MAGNI },
         { NPC_HAZADUUM, NPC_HAZADUUM },
         { NPC_ECHO_OF_ALGALON, NPC_ECHO_OF_ALGALON },
+        { 0, 0 }
+    };
+
+    ObjectData const Objects[] =
+    {
+        { GO_FEL_BARRIER, GO_FEL_BARRIER },
         { 0, 0 }
     };
 
@@ -150,6 +181,13 @@ namespace
         { NPC_FACELESS_ECHO, { 1599.2f, -18.3f, 419.95f, 4.2f }, {} }
     };
 
+    Invader const Captors[] =
+    {
+        { NPC_HAZADUUM, { 1700.5f, -130.5f, 427.35f, 4.2f }, {} },
+        { NPC_FELGUARD, { 1696.5f, -122.0f, 427.35f, 1.3f }, {} },
+        { NPC_FELGUARD, { 1704.5f, -122.5f, 427.35f, 1.9f }, {} }
+    };
+
     bool IsExplorer(Player const* player)
     {
         return player && player->IsAlive() && player->GetQuestStatus(QUEST_THE_DIAMOND_KING) == QUEST_STATUS_INCOMPLETE;
@@ -165,7 +203,7 @@ public:
     {
         explicit instance_secrets_of_ulduar_InstanceMapScript(InstanceMap* map) : StoryScenario(map)
         {
-            LoadObjectData(Actors, nullptr);
+            LoadObjectData(Actors, Objects);
         }
 
         void OnPlayerEnter(Player* player) override
@@ -186,6 +224,8 @@ public:
                 case NPC_MAGNI:
                     creature->setActive(true);
                     creature->SetReactState(REACT_PASSIVE);
+                    if (creature->GetEntry() == NPC_MAGNI)
+                        creature->SetStandState(UNIT_STAND_STATE_KNEEL);
                     break;
                 default:
                     break;
@@ -208,6 +248,14 @@ public:
             }
         }
 
+        void Engage(Creature* enemy, Player* player)
+        {
+            enemy->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            enemy->SetReactState(REACT_AGGRESSIVE);
+            if (player->IsWithinDistInMap(enemy, 35.0f))
+                enemy->AI()->AttackStart(player);
+        }
+
         // Only deaths remove a slot. A living summon lost to a despawn or
         // a grid unload must neither complete nor strand the encounter.
         void RestoreInvaders(Player* player)
@@ -218,8 +266,16 @@ public:
                     {
                         invader->SetTempSummonType(TEMPSUMMON_CORPSE_TIMED_DESPAWN);
                         slot.Guid = invader->GetGUID();
-                        if (player->IsWithinDistInMap(invader, 35.0f))
-                            invader->AI()->AttackStart(player);
+                        if (Step() == STEP_BRING_DOWN_BARRIER)
+                        {
+                            invader->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+                            invader->SetReactState(REACT_PASSIVE);
+                            if (slot.Entry == NPC_HAZADUUM)
+                                if (Creature* magni = GetCreature(NPC_MAGNI))
+                                    invader->AddAura(SPELL_SHADOW_TORTURE, magni);
+                        }
+                        else
+                            Engage(invader, player);
                     }
 
             if (!_invaders.empty())
@@ -245,6 +301,30 @@ public:
             _events.ScheduleEvent(EVENT_ESCAPE, 1000);
         }
 
+        void InquisitorDialogue(Player* player, uint32 conversationId)
+        {
+            if (Conversation* conversation = Conversation::CreateConversation(conversationId, player, player->GetPosition(), { player->GetGUID() }))
+                if (Creature* inquisitor = GetCreature(NPC_HAZADUUM))
+                    conversation->AddActor(inquisitor->GetGUID(), 0);
+        }
+
+        void SetGuidData(uint32 type, ObjectGuid guid) override
+        {
+            Player* player = ObjectAccessor::GetPlayer(instance, guid);
+            if (!IsExplorer(player) || player->IsInCombat())
+                return;
+
+            if (type == DATA_DISPEL && Step() == STEP_BRING_DOWN_BARRIER)
+                if (Creature* khadgar = GetCreature(NPC_KHADGAR))
+                    if (khadgar->HasFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP) && player->IsWithinDistInMap(khadgar, INTERACTION_DISTANCE))
+                    {
+                        khadgar->RemoveFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+                        khadgar->SetFacingTo(4.71f);
+                        khadgar->CastSpell(khadgar, SPELL_CHANNEL, true);
+                        _events.ScheduleEvent(EVENT_DISPEL, 3200);
+                    }
+        }
+
         void OnUnitDeath(Unit* unit) override
         {
             auto itr = std::find_if(_invaders.begin(), _invaders.end(), [unit](Invader const& slot) { return slot.Guid == unit->GetGUID(); });
@@ -260,6 +340,17 @@ public:
             {
                 Credit(CRITERIA_INVADERS_DEFEATED);
                 _events.ScheduleEvent(EVENT_DEFENSES, 1800);
+            }
+            else if (Step() == STEP_DEFEAT_DEMONS)
+            {
+                Credit(CRITERIA_MAGNI_RESCUED);
+                if (Creature* magni = GetCreature(NPC_MAGNI))
+                {
+                    magni->RemoveAurasDueToSpell(SPELL_SHADOW_TORTURE);
+                    magni->SetStandState(UNIT_STAND_STATE_STAND);
+                    magni->Say(SAY_MUCH_BETTER);
+                }
+                _events.ScheduleEvent(EVENT_RESCUE, 2200);
             }
         }
 
@@ -311,6 +402,34 @@ public:
                     case EVENT_PRISONER:
                         _searching = true;
                         break;
+                    case EVENT_BARRIER:
+                        Dialogue(CONVERSATION_BARRIER);
+                        _events.ScheduleEvent(EVENT_GUIDE_LEAVES, 10100);
+                        break;
+                    case EVENT_GUIDE_LEAVES:
+                        if (Creature* guide = GetCreature(NPC_CARETAKER))
+                        {
+                            guide->GetMotionMaster()->MovePoint(1, 1700.0f, -78.0f, 427.35f, false);
+                            guide->DespawnOrUnsummon(4100, Seconds(86400));
+                        }
+                        if (Creature* khadgar = GetCreature(NPC_KHADGAR))
+                            khadgar->SetFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+                        break;
+                    case EVENT_DISPEL:
+                        if (Creature* khadgar = GetCreature(NPC_KHADGAR))
+                            khadgar->RemoveAurasDueToSpell(SPELL_CHANNEL);
+                        if (GameObject* barrier = GetGameObject(GO_FEL_BARRIER))
+                            barrier->SetGoState(GO_STATE_ACTIVE);
+                        Credit(CRITERIA_BARRIER_REMOVED, player);
+                        InquisitorDialogue(player, CONVERSATION_KILL_MAGE);
+                        for (Invader const& enemy : _invaders)
+                            if (Creature* captor = instance->GetCreature(enemy.Guid))
+                                Engage(captor, player);
+                        break;
+                    case EVENT_RESCUE:
+                        if (Creature* khadgar = GetCreature(NPC_KHADGAR))
+                            khadgar->Say(SAY_THE_LEGION);
+                        break;
                     default:
                         break;
                 }
@@ -334,8 +453,11 @@ public:
             else if (Step() == STEP_LOCATE_MAGNI && _searching && player->IsWithinDist3d(1701.0f, -107.0f, 427.3f, 19.0f))
             {
                 _searching = false;
-                Dialogue(CONVERSATION_PRISONER);
                 Credit(CRITERIA_MAGNI_LOCATED, player);
+                _invaders.assign(std::begin(Captors), std::end(Captors));
+                RestoreInvaders(player);
+                InquisitorDialogue(player, CONVERSATION_PRISONER);
+                _events.ScheduleEvent(EVENT_BARRIER, 7700);
             }
         }
 
@@ -355,13 +477,14 @@ public:
 
 // Brann and Khadgar fire from the formation. Chasing a fleeing target
 // here would strand the guide on the wrong side of the stairwell.
-struct npc_ulduar_companion : public ScriptedAI
+struct npc_ulduar_companion_ai : public ScriptedAI
 {
-    explicit npc_ulduar_companion(Creature* creature) : ScriptedAI(creature) { }
+    explicit npc_ulduar_companion_ai(Creature* creature) : ScriptedAI(creature) { }
 
     void Reset() override
     {
         me->SetReactState(REACT_PASSIVE);
+        SetCombatMovement(false);
         _shot = 1000;
     }
 
@@ -409,13 +532,66 @@ private:
     uint32 _shot = 1000;
 };
 
+class npc_ulduar_companion : public CreatureScript
+{
+public:
+    npc_ulduar_companion() : CreatureScript("npc_ulduar_companion") { }
+
+    CreatureAI* GetAI(Creature* creature) const override
+    {
+        return new npc_ulduar_companion_ai(creature);
+    }
+
+    bool OnGossipHello(Player* player, Creature* creature) override
+    {
+        if (creature->GetEntry() != NPC_KHADGAR || !IsExplorer(player))
+            return false;
+
+        if (InstanceScript* story = creature->GetInstanceScript())
+            if (story->GetData(DATA_STORY_STEP) == STEP_BRING_DOWN_BARRIER)
+            {
+                AddGossipItemFor(player, MENU_DISPEL, 0, GOSSIP_SENDER_MAIN, DATA_DISPEL);
+                SendGossipMenuFor(player, TEXT_DISPEL, creature);
+                return true;
+            }
+        return false;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) override
+    {
+        CloseGossipMenuFor(player);
+        if (creature->GetEntry() == NPC_KHADGAR && action == DATA_DISPEL)
+            if (InstanceScript* story = creature->GetInstanceScript())
+                story->SetGuidData(action, player->GetGUID());
+        return true;
+    }
+};
+
 struct npc_ulduar_invader : public ScriptedAI
 {
-    explicit npc_ulduar_invader(Creature* creature) : ScriptedAI(creature) { }
+    explicit npc_ulduar_invader(Creature* creature) : ScriptedAI(creature), _eyes(creature) { }
 
     void Reset() override
     {
         _cast = urand(3200, 5800);
+        _gaze = 2000;
+        _eyes.DespawnAll();
+    }
+
+    void JustSummoned(Creature* summon) override
+    {
+        if (summon->GetEntry() == NPC_BEAMING_EYE)
+            _eyes.Summon(summon);
+    }
+
+    void SummonedCreatureDespawn(Creature* summon) override
+    {
+        _eyes.Despawn(summon);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _eyes.DespawnAll();
     }
 
     void DamageTaken(Unit* attacker, uint32& damage) override
@@ -438,10 +614,37 @@ struct npc_ulduar_invader : public ScriptedAI
         if (me->HasUnitState(UNIT_STATE_CASTING))
             return;
 
+        if (me->GetEntry() == NPC_HAZADUUM)
+        {
+            if (_gaze <= diff)
+            {
+                if (Player* target = me->SelectNearestPlayer(40.0f))
+                    me->CastSpell(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), SPELL_BEAMING_EYE, true);
+                _gaze = 11500;
+            }
+            else
+                _gaze -= diff;
+        }
+
         if (_cast <= diff)
         {
-            DoCastAOE(SPELL_GLUTTONOUS_SHADOWS);
-            _cast = urand(10500, 13700);
+            switch (me->GetEntry())
+            {
+                case NPC_FACELESS_ECHO:
+                    DoCastAOE(SPELL_GLUTTONOUS_SHADOWS);
+                    _cast = urand(10500, 13700);
+                    break;
+                case NPC_FELGUARD:
+                    DoCastAOE(SPELL_FEL_CLEAVE);
+                    _cast = urand(9500, 12300);
+                    break;
+                case NPC_HAZADUUM:
+                    DoCastVictim(SPELL_SHADOW_BOLT);
+                    _cast = 3600;
+                    break;
+                default:
+                    break;
+            }
         }
         else
             _cast -= diff;
@@ -450,12 +653,44 @@ struct npc_ulduar_invader : public ScriptedAI
     }
 
 private:
+    SummonList _eyes;
     uint32 _cast = 0;
+    uint32 _gaze = 0;
+};
+
+struct npc_ulduar_beaming_eye : public NullCreatureAI
+{
+    explicit npc_ulduar_beaming_eye(Creature* creature) : NullCreatureAI(creature) { }
+
+    void IsSummonedBy(Unit* /*summoner*/) override
+    {
+        me->CastSpell(me, SPELL_BEAMING_GAZE, true);
+        me->GetMotionMaster()->MoveRotate(10000, ROTATE_DIRECTION_LEFT);
+    }
+};
+
+struct at_ulduar_beaming_gaze : public AreaTriggerAI
+{
+    explicit at_ulduar_beaming_gaze(AreaTrigger* trigger) : AreaTriggerAI(trigger) { }
+
+    void OnUnitEnter(Unit* unit) override
+    {
+        if (IsExplorer(unit->ToPlayer()))
+            if (Unit* caster = at->GetCaster())
+                caster->CastSpell(unit, SPELL_GAZE_HIT, true);
+    }
+
+    void OnUnitExit(Unit* unit) override
+    {
+        unit->RemoveAurasDueToSpell(SPELL_GAZE_HIT, at->GetCasterGuid());
+    }
 };
 
 void AddSC_instance_secrets_of_ulduar()
 {
     new instance_secrets_of_ulduar();
-    RegisterCreatureAI(npc_ulduar_companion);
+    new npc_ulduar_companion();
     RegisterCreatureAI(npc_ulduar_invader);
+    RegisterCreatureAI(npc_ulduar_beaming_eye);
+    RegisterAreaTriggerAI(at_ulduar_beaming_gaze);
 }
