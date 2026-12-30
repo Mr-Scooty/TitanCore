@@ -16,11 +16,18 @@
  */
 
 #include "legion_intro.h"
+#include "Conversation.h"
 #include "Creature.h"
 #include "MotionMaster.h"
+#include "ObjectMgr.h"
+#include "PhasingHandler.h"
 #include "Player.h"
+#include "QuestDef.h"
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "ScriptedGossip.h"
+#include "SpellAuras.h"
+#include "SpellScript.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
 
@@ -40,6 +47,27 @@ namespace
         SPELL_APPROACH_KEEP    = 220598,
         POINT_STORMWIND_KEEP   = 1
     };
+
+    enum Funeral : uint32
+    {
+        ITEM_LETTER_TO_ANDUIN      = 132251,
+        NPC_MURADIN                = 100454,
+        SPELL_MOURNING             = 199400,
+        SPELL_THE_FALLEN_LION      = 227899,
+        SPELL_DELIVER_LETTER       = 197794,
+        SPELL_LISTENING            = 202552,
+        SPELL_HEARD_THE_COUNCIL    = 198244,
+        SPELL_JACE_ARRIVES         = 200891,
+        CONVERSATION_COUNCIL       = 787,
+        CONVERSATION_ILLIDARI      = 3053,
+        GOSSIP_ANDUIN              = 19075
+    };
+
+    bool CanDeliverLetter(Player const* player)
+    {
+        return player->GetQuestStatus(QUEST_THE_FALLEN_LION) == QUEST_STATUS_INCOMPLETE &&
+            !player->HasAura(SPELL_LISTENING) && player->IsAlive();
+    }
 
     Position const FlightToKeep[] =
     {
@@ -158,7 +186,164 @@ private:
     bool _approaching = false;
 };
 
+class npc_fallen_lion_anduin : public CreatureScript
+{
+public:
+    npc_fallen_lion_anduin() : CreatureScript("npc_fallen_lion_anduin") { }
+
+    struct npc_fallen_lion_anduinAI : public ScriptedAI
+    {
+        explicit npc_fallen_lion_anduinAI(Creature* creature) : ScriptedAI(creature) { }
+
+        void MoveInLineOfSight(Unit* who) override
+        {
+            Player* player = who->ToPlayer();
+            if (player && me->IsWithinDistInMap(player, 45.0f) && CanDeliverLetter(player) &&
+                !player->GetReqKillOrCastCurrentCount(QUEST_THE_FALLEN_LION, NPC_MURADIN))
+                player->CastSpell(player, SPELL_MOURNING, true);
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const override
+    {
+        return new npc_fallen_lion_anduinAI(creature);
+    }
+
+    bool OnGossipHello(Player* player, Creature* creature) override
+    {
+        player->PrepareQuestMenu(creature->GetGUID());
+        if (CanDeliverLetter(player))
+            AddGossipItemFor(player, GOSSIP_ANDUIN, 0, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+        SendGossipMenuFor(player, player->GetGossipTextId(creature), creature);
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* /*creature*/, uint32 /*sender*/, uint32 action) override
+    {
+        CloseGossipMenuFor(player);
+        if (action != GOSSIP_ACTION_INFO_DEF || !CanDeliverLetter(player))
+            return true;
+
+        // The handover consumes the letter before Anduin speaks. Restore
+        // the source item if a previous handover was interrupted.
+        if (!player->HasItemCount(ITEM_LETTER_TO_ANDUIN) &&
+            !player->GiveQuestSourceItem(sObjectMgr->GetQuestTemplate(QUEST_THE_FALLEN_LION)))
+            return true;
+
+        player->CastSpell(player, SPELL_DELIVER_LETTER, true);
+        return true;
+    }
+};
+
+// The listening aura belongs to the player. Walking away, abandoning the
+// quest or disconnecting cannot advance another visitor's conversation.
+class spell_fallen_lion_listening : public AuraScript
+{
+    PrepareAuraScript(spell_fallen_lion_listening);
+
+    void OnApply(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
+    {
+        Player* player = GetTarget()->ToPlayer();
+        if (!player || !player->IsInWorld())
+            return;
+
+        Conversation* council = Conversation::CreateConversation(CONVERSATION_COUNCIL, player, player->GetPosition(), { player->GetGUID() });
+        if (!council)
+        {
+            Remove();
+            return;
+        }
+
+        SetMaxDuration(council->GetDuration());
+        SetDuration(council->GetDuration());
+        player->CastSpell(player, SPELL_THE_FALLEN_LION, true);
+    }
+
+    void OnRemove(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
+    {
+        Player* player = GetTarget()->ToPlayer();
+        if (!player || !player->IsInWorld())
+            return;
+
+        player->RemoveAurasDueToSpell(SPELL_THE_FALLEN_LION);
+        if (GetTargetApplication()->GetRemoveMode() == AURA_REMOVE_BY_EXPIRE && player->IsAlive() &&
+            player->GetMapId() == 0 && player->IsWithinDist3d(-8362.45f, 231.27f, 156.99f, 45.0f) &&
+            player->GetQuestStatus(QUEST_THE_FALLEN_LION) == QUEST_STATUS_INCOMPLETE)
+            player->CastSpell(player, SPELL_HEARD_THE_COUNCIL, true);
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_fallen_lion_listening::OnApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_fallen_lion_listening::OnRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+struct npc_fallen_lion_jace : public ScriptedAI
+{
+    explicit npc_fallen_lion_jace(Creature* creature) : ScriptedAI(creature) { }
+
+    void IsSummonedBy(Unit* summoner) override
+    {
+        if (Player* player = summoner->ToPlayer())
+        {
+            Conversation::CreateConversation(CONVERSATION_ILLIDARI, player, player->GetPosition(), { player->GetGUID() });
+            me->SetWalk(true);
+            me->GetMotionMaster()->MovePoint(1, -8369.70f, 240.366f, 155.315f, false);
+        }
+    }
+
+    void MovementInform(uint32 type, uint32 point) override
+    {
+        if (type == POINT_MOTION_TYPE && point == 1)
+            me->SetFacingTo(5.39821f);
+    }
+};
+
+// The reward spell summons Jace walking in. Replace him with the persistent
+// questgiver when the personal summon ends, including after a reconnect.
+class spell_fallen_lion_jace : public AuraScript
+{
+    PrepareAuraScript(spell_fallen_lion_jace);
+
+    void OnRemove(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTarget()->IsInWorld())
+            PhasingHandler::OnConditionChange(GetTarget());
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_fallen_lion_jace::OnRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+class player_fallen_lion : public PlayerScript
+{
+public:
+    player_fallen_lion() : PlayerScript("player_fallen_lion") { }
+
+    void OnLogin(Player* player, bool /*firstLogin*/) override
+    {
+        player->RemoveAurasDueToSpell(SPELL_FLY_IN);
+        player->RemoveAurasDueToSpell(SPELL_LISTENING);
+        player->RemoveAurasDueToSpell(SPELL_THE_FALLEN_LION);
+        player->RemoveAurasDueToSpell(SPELL_JACE_ARRIVES);
+    }
+
+    void OnQuestStatusChange(Player* player, uint32 id) override
+    {
+        if (id == QUEST_THE_FALLEN_LION && player->GetQuestStatus(id) == QUEST_STATUS_NONE)
+            player->RemoveAurasDueToSpell(SPELL_LISTENING);
+    }
+};
+
 void AddSC_the_fallen_lion()
 {
     RegisterCreatureAI(npc_fallen_lion_gryphon);
+    new npc_fallen_lion_anduin();
+    RegisterCreatureAI(npc_fallen_lion_jace);
+    RegisterAuraScript(spell_fallen_lion_listening);
+    RegisterAuraScript(spell_fallen_lion_jace);
+    new player_fallen_lion();
 }
