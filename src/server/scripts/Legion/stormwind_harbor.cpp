@@ -60,7 +60,8 @@ namespace
             player->GetQuestStatus(QUEST_THE_LEGION_RETURNS) != QUEST_STATUS_NONE ||
             player->GetQuestStatus(QUEST_BROKEN_SHORE_BOOST) != QUEST_STATUS_NONE ||
             player->GetQuestStatus(QUEST_IN_THE_BLINK_OF_AN_EYE) != QUEST_STATUS_NONE ||
-            player->GetQuestRewardStatus(QUEST_BLINK_PRE_LAUNCH))
+            player->GetQuestStatus(QUEST_BLINK_PRE_LAUNCH) != QUEST_STATUS_NONE ||
+            player->GetQuestRewardStatus(QUEST_SKIPPED_INTRODUCTION))
             return;
 
         Quest const* quest = sObjectMgr->GetQuestTemplate(QUEST_THE_LEGION_RETURNS);

@@ -17,7 +17,9 @@
 
 #include "legion_intro.h"
 #include "Creature.h"
+#include "ObjectMgr.h"
 #include "Player.h"
+#include "QuestDef.h"
 #include "ScriptedGossip.h"
 #include "ScriptMgr.h"
 #include "SpellInfo.h"
@@ -31,6 +33,8 @@ namespace
     {
         MENU_ARCHIVIST_ELYSIANA     = 20489,
         TEXT_ARCHIVIST_ELYSIANA     = 30675,
+        SPELL_RECALL_BROKEN_SHORE  = 181310,
+        SPELL_WEEK_ONE             = 180823,
         SPELL_WEEK_TWO             = 180599,
         SPELL_WEEK_THREE           = 180679
     };
@@ -44,7 +48,18 @@ namespace
 
         // The archive is a one-time catch-up. A player who abandons a
         // chapter halfway through can ask for the missing quest again.
-        if (spell == SPELL_WEEK_TWO)
+        if (spell == SPELL_WEEK_ONE)
+        {
+            if (!player->GetQuestRewardStatus(QUEST_BLINK_PRE_LAUNCH) || player->getClass() == CLASS_DEMON_HUNTER ||
+                player->GetQuestStatus(QUEST_BROKEN_SHORE_BOOST) != QUEST_STATUS_NONE)
+                return 0;
+
+            for (uint32 id : { QUEST_THE_LEGION_RETURNS, QUEST_TO_BE_PREPARED, QUEST_THE_BATTLE_FOR_BROKEN_SHORE })
+                if (!player->GetQuestRewardStatus(id))
+                    return player->GetQuestStatus(id) == QUEST_STATUS_NONE ? id : 0;
+        }
+        else if (spell == SPELL_WEEK_TWO && (player->GetQuestRewardStatus(QUEST_ILLIDARI_ALLIES) ||
+            player->GetQuestRewardStatus(QUEST_A_WEAPON_OF_THE_ALLIANCE)))
         {
             for (uint32 id : { QUEST_CALLING_OF_THE_COUNCIL, QUEST_THE_DIAMOND_KING, QUEST_HIDING_IN_THE_STACKS })
                 if (!player->GetQuestRewardStatus(id))
@@ -67,6 +82,8 @@ public:
 
     bool OnGossipHello(Player* player, Creature* creature) override
     {
+        if (NextChapterQuest(player, SPELL_WEEK_ONE))
+            AddGossipItemFor(player, MENU_ARCHIVIST_ELYSIANA, 0, GOSSIP_SENDER_MAIN, SPELL_WEEK_ONE);
         if (NextChapterQuest(player, SPELL_WEEK_TWO))
             AddGossipItemFor(player, MENU_ARCHIVIST_ELYSIANA, 1, GOSSIP_SENDER_MAIN, SPELL_WEEK_TWO);
         if (NextChapterQuest(player, SPELL_WEEK_THREE))
@@ -78,8 +95,10 @@ public:
     bool OnGossipSelect(Player* player, Creature* /*creature*/, uint32 /*sender*/, uint32 action) override
     {
         CloseGossipMenuFor(player);
-        if (NextChapterQuest(player, action))
-            player->CastSpell(player, action, true);
+        if (uint32 id = NextChapterQuest(player, action))
+            if (Quest const* quest = sObjectMgr->GetQuestTemplate(id))
+                if (player->CanAddQuest(quest, true))
+                    player->CastSpell(player, action == SPELL_WEEK_ONE ? SPELL_RECALL_BROKEN_SHORE : action, true);
         return true;
     }
 };
@@ -97,9 +116,18 @@ class spell_elysiana_revisit_chapter : public SpellScript
             PreventHitDefaultEffect(effect);
     }
 
+    void EndRecall()
+    {
+        // 181310 clears the skip marker and pulses the offer once a
+        // second. Only the first pulse should open the quest dialog.
+        GetCaster()->RemoveAurasDueToSpell(SPELL_RECALL_BROKEN_SHORE);
+    }
+
     void Register() override
     {
         OnEffectHitTarget += SpellEffectFn(spell_elysiana_revisit_chapter::SelectQuest, EFFECT_ALL, SPELL_EFFECT_QUEST_START);
+        if (m_scriptSpellId == SPELL_WEEK_ONE)
+            AfterCast += SpellCastFn(spell_elysiana_revisit_chapter::EndRecall);
     }
 };
 

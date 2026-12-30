@@ -324,7 +324,8 @@ public:
     {
         // The archive returns to Elysiana. Don't auto-accept a second
         // copy of the teleport quest during the return trip.
-        return quest->GetQuestId() == QUEST_AUTHOR_AUTHOR && player->GetQuestRewardStatus(QUEST_IN_THE_BLINK_OF_AN_EYE);
+        return quest->GetQuestId() == QUEST_AUTHOR_AUTHOR && (player->GetQuestRewardStatus(QUEST_IN_THE_BLINK_OF_AN_EYE) ||
+            player->GetQuestRewardStatus(QUEST_BLINK_PRE_LAUNCH));
     }
 };
 
