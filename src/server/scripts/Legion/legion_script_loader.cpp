@@ -37,6 +37,7 @@ void AddSC_broken_shore();
 void AddSC_broken_shore_combat();
 void AddSC_broken_shore_city();
 void AddSC_broken_shore_krosus();
+void AddSC_broken_shore_finale();
 void AddSC_instance_broken_shore();
 
 void AddLegionScripts()
@@ -44,6 +45,11 @@ void AddLegionScripts()
     RegisterLegionModel(12843, 652526, "Transport_Alliance_Battleship.wmo");
     RegisterLegionModel(18022, 774028, "Transport_Alliance_Battleship_Sunken.wmo");
     RegisterLegionModel(28177, 1139872, "7An_Alliancegunship.wmo");
+    // The returning gunship uses the Icecrown display. Older map sets
+    // omit the separate Icecrown copy but have the same hull in Legion.
+    RegisterLegionModel(9150, 354939, "File00056A7B.xxx");
+    RegisterLegionModel(9150, 354939, "Nd_Alliancegunship_Icecrown.wmo");
+    RegisterLegionModel(9150, 354939, "7An_Alliancegunship.wmo");
     RegisterLegionModel(30511, 1268731, "7Lg_Legion_Gatewaysmall01_Noblending.wmo");
     RegisterLegionModel(36419, 1444291, "File001609C3.xxx");
 
@@ -52,5 +58,6 @@ void AddLegionScripts()
     AddSC_broken_shore_combat();
     AddSC_broken_shore_city();
     AddSC_broken_shore_krosus();
+    AddSC_broken_shore_finale();
     AddSC_instance_broken_shore();
 }

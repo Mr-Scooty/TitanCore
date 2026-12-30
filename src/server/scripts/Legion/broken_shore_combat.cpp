@@ -58,6 +58,7 @@ namespace
         SPELL_UNHOLY_FRENZY    = 202419,
         SPELL_SHADOWSTRIKE     = 202821,
         SPELL_BROKEN_MIND      = 219963,
+        SPELL_THE_MAW_MUST_FEED = 215377,
         SPELL_WHIRLWIND        = 41056,
         SPELL_THUNDERCLAP      = 84622,
         SPELL_ZAPMASTER        = 183621,
@@ -261,6 +262,7 @@ struct npc_broken_shore_demon : public ScriptedAI
                     break;
                 case NPC_MOARG_PAINBRINGER:
                 case NPC_CITY_PAINBRINGER:
+                case NPC_SPINEBREAKER:
                     DoCastAOE(SPELL_ERUPTING_SLAM);
                     break;
                 case NPC_FELFIRE_IMP:
@@ -283,7 +285,11 @@ struct npc_broken_shore_demon : public ScriptedAI
                     DoCastVictim(_rotation % 2 ? SPELL_IMMOLATING_BLAST : SPELL_FEL_SLAGBLAST);
                     break;
                 case NPC_GRINNING_SHADOWSTALKER:
+                case NPC_SHADOWSTALKER:
                     DoCastVictim(SPELL_ARCANE_BITE);
+                    break;
+                case NPC_FELSTALKER_DREADHOUND:
+                    DoCastVictim(SPELL_THE_MAW_MUST_FEED);
                     break;
                 case NPC_DARK_WORSHIPPER:
                     DoCastVictim(_rotation % 3 ? SPELL_SHADOW_BOLT : SPELL_CORRUPTION);

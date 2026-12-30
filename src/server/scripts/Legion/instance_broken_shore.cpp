@@ -34,7 +34,7 @@ using namespace LegionIntro;
 
 namespace
 {
-    enum Voyage : uint32
+    enum StoryEvents : uint32
     {
         EVENT_APPROACH_BEACH     = 44127, // TaxiPath 5698, node 9
         CONVERSATION_INTRO       = 923,
@@ -53,7 +53,13 @@ namespace
         EVENT_FREEZE,
         EVENT_BRIDGE,
         EVENT_TO_TIRION,
-        EVENT_SECOND_BRIDGE
+        EVENT_SECOND_BRIDGE,
+        EVENT_HORDE_CROSSING,
+        EVENT_DEFEND_RIDGE,
+        EVENT_CROSS_THE_CHASM,
+        EVENT_RIDGE,
+        EVENT_APPROACH_TOMB,
+        EVENT_READY_TO_FIGHT
     };
 
     Position const Portal = { 1241.09f, 2442.19f, 44.02f, 3.002f };
@@ -136,6 +142,56 @@ namespace
         { 1487.000f, 1807.000f, 37.345f }
     };
 
+    Position const AcrossTheChasm[] =
+    {
+        { 1486.000f, 1814.000f, 37.400f },
+        { 1502.000f, 1809.000f, 37.380f },
+        { 1522.076f, 1805.655f, 37.483f },
+        { 1524.736f, 1800.277f, 38.003f },
+        { 1526.952f, 1795.795f, 38.603f },
+        { 1529.611f, 1790.416f, 40.993f },
+        { 1532.271f, 1785.038f, 44.413f },
+        { 1534.930f, 1779.659f, 47.213f },
+        { 1537.590f, 1774.281f, 49.113f },
+        { 1541.579f, 1766.213f, 51.413f },
+        { 1545.568f, 1758.145f, 52.813f },
+        { 1548.227f, 1752.767f, 53.213f }
+    };
+
+    Position const ToTheTomb[] =
+    {
+        { 1548.227f, 1752.767f, 52.564f },
+        { 1561.295f, 1746.859f, 57.387f },
+        { 1583.467f, 1736.836f, 73.987f },
+        { 1590.614f, 1733.334f, 76.783f },
+        { 1600.000f, 1728.000f, 77.375f },
+        { 1612.035f, 1706.058f, 77.443f }
+    };
+
+    Position const HordeCrossing[] =
+    {
+        { 1427.270f, 1776.180f, 34.220f },
+        { 1422.500f, 1746.800f, 34.220f },
+        { 1432.336f, 1715.508f, 34.470f },
+        { 1438.787f, 1709.233f, 35.600f },
+        { 1447.389f, 1700.865f, 41.380f },
+        { 1455.990f, 1692.498f, 46.150f },
+        { 1464.592f, 1684.131f, 49.180f },
+        { 1473.194f, 1675.764f, 50.150f },
+        { 1475.000f, 1660.000f, 56.400f },
+        { 1472.800f, 1611.700f, 71.200f },
+        { 1469.800f, 1549.200f, 88.100f },
+        { 1467.000f, 1497.000f, 105.200f },
+        { 1476.400f, 1487.600f, 110.700f },
+        { 1482.000f, 1482.000f, 112.300f },
+        { 1503.000f, 1482.000f, 118.400f },
+        { 1510.500f, 1489.500f, 123.100f },
+        { 1518.000f, 1497.000f, 126.100f },
+        { 1527.000f, 1536.000f, 132.300f },
+        { 1554.000f, 1556.000f, 144.500f },
+        { 1563.000f, 1563.000f, 145.900f }
+    };
+
     ObjectData const Actors[] =
     {
         { NPC_ARGANOTH, NPC_ARGANOTH },
@@ -147,6 +203,9 @@ namespace
         { NPC_THRALL, NPC_THRALL },
         { NPC_TIRION, NPC_TIRION },
         { NPC_KROSUS, NPC_KROSUS },
+        { NPC_LORD_JARAXXUS, NPC_LORD_JARAXXUS },
+        { NPC_BRUTALLUS, NPC_BRUTALLUS },
+        { NPC_TICHONDRIUS, NPC_TICHONDRIUS },
         { NPC_GULDAN, NPC_GULDAN },
         { 0, 0 }
     };
@@ -191,12 +250,21 @@ public:
                 case NPC_JAINA:
                 case NPC_VARIAN:
                 case NPC_MEKKATORQUE:
-                case NPC_SYLVANAS:
-                case NPC_THRALL:
                 case NPC_TIRION:
                 case NPC_KROSUS:
                 case NPC_GULDAN:
                     creature->setActive(true);
+                    break;
+                case NPC_SYLVANAS:
+                case NPC_THRALL:
+                case NPC_BAINE:
+                case NPC_VOLJIN:
+                case NPC_EARTHEN_RING_SHAMAN:
+                case NPC_DARK_RANGER:
+                case NPC_DARKSPEAR_HEADHUNTER:
+                case NPC_THUNDER_BLUFF_BRAVE:
+                    creature->setActive(true);
+                    _horde.insert(creature->GetGUID());
                     break;
                 case NPC_COMMAND_SHIP:
                     if (creature->GetPositionY() > 2200.0f)
@@ -282,8 +350,13 @@ public:
                         _story.Reset();
                         Credit(KILL_KROSUS);
                         Dialogue(CONVERSATION_KROSUS_DIES);
+                        _story.ScheduleEvent(EVENT_HORDE_CROSSING, 3500);
                         _story.ScheduleEvent(EVENT_SECOND_BRIDGE, 11687);
                     }
+                    break;
+                case STOP_GULDAN:
+                    if (Creature* guldan = GetCreature(NPC_GULDAN))
+                        guldan->AI()->SetGUID(unit->GetGUID(), DATA_DEMON_SLAIN);
                     break;
                 default:
                     break;
@@ -464,7 +537,7 @@ public:
         }
 
         template<std::size_t N>
-        void March(Creature* leader, Position const (&route)[N], float offset, bool regroup = false)
+        void March(Creature* leader, Position const (&route)[N], float offset, bool regroup = false, float row = 0.0f)
         {
             if (!leader)
                 return;
@@ -482,6 +555,7 @@ public:
             {
                 path[i] = route[i];
                 path[i].m_positionY += offset;
+                path[i].m_positionX += row;
             }
 
             if (regroup)
@@ -597,6 +671,29 @@ public:
             {
                 if (Step() == RAZE_THE_BLACK_CITY && (value == CITY_TWO || value == CITY_TEN))
                     Credit(value);
+            }
+            else if (type == DATA_EXTRACT_SURVIVORS && Step() == STOP_GULDAN && _confronted)
+            {
+                Credit(CONFRONT_GULDAN);
+                if (!instance->GetInstanceScenario()->IsComplete())
+                    return;
+
+                ForParticipants([](Player* player)
+                {
+                    // The spell shares credit with party members, but each
+                    // viewer must get their own movie and transfer.
+                    if (!OnMission(player) && !AssaultComplete(player))
+                        return;
+
+                    if (!player->IsAlive())
+                    {
+                        player->ResurrectPlayer(1.0f);
+                        player->SpawnCorpseBones();
+                    }
+                    player->ExitVehicle();
+                    player->CombatStopWithPets(true);
+                    player->CastSpell(player, SPELL_BROKEN_SHORE_END, true);
+                });
             }
             else
                 StoryScenario::SetData(type, value);
@@ -750,6 +847,31 @@ public:
             }
         }
 
+        void ApproachTomb()
+        {
+            March(GetCreature(NPC_VARIAN), ToTheTomb, 0.0f);
+            March(GetCreature(NPC_JAINA), ToTheTomb, 1.5f);
+            March(GetCreature(NPC_GENN), ToTheTomb, -1.5f);
+            March(GetCreature(NPC_MEKKATORQUE), ToTheTomb, 3.0f);
+            _story.ScheduleEvent(EVENT_READY_TO_FIGHT, 13000);
+        }
+
+        void ConfrontGuldan(Player* player)
+        {
+            if (_confronted || !_atTomb || !player->IsAlive() || !OnMission(player) ||
+                !player->IsWithinDist3d(1612.04f, 1706.06f, 77.56f, 48.0f))
+                return;
+
+            if (Creature* guldan = GetCreature(NPC_GULDAN))
+            {
+                _confronted = true;
+                for (uint32 entry : { NPC_VARIAN, NPC_JAINA, NPC_GENN, NPC_MEKKATORQUE })
+                    if (Creature* leader = GetCreature(entry))
+                        leader->SetReactState(REACT_AGGRESSIVE);
+                guldan->AI()->DoAction(ACTION_CONFRONT_GULDAN);
+            }
+        }
+
         void HandleStoryEvent(uint32 eventId)
         {
             switch (eventId)
@@ -821,6 +943,54 @@ public:
                         jaina->SetFacingTo(5.17f);
                         jaina->CastSpell(jaina, SPELL_SUMMON_ICE, true);
                     }
+                    _story.ScheduleEvent(EVENT_CROSS_THE_CHASM, 6000);
+                    break;
+                case EVENT_HORDE_CROSSING:
+                {
+                    if (Creature* thrall = GetCreature(NPC_THRALL))
+                        thrall->SummonGameObject(GO_HORDE_BRIDGE, 1453.84f, 1694.59f, 34.25f, 2.37f,
+                            QuaternionData::fromEulerAnglesZYX(2.37f, 0.0f, 0.0f), DAY);
+                    uint32 index = 0;
+                    for (ObjectGuid const& guid : _horde)
+                    {
+                        March(instance->GetCreature(guid), HordeCrossing, 1.5f * (index % 5) - 3.0f, false, 2.0f * (index / 5) - 3.0f);
+                        ++index;
+                    }
+                    _story.ScheduleEvent(EVENT_DEFEND_RIDGE, 67500);
+                    break;
+                }
+                case EVENT_DEFEND_RIDGE:
+                {
+                    // The Horde is fighting on higher ground. These deaths
+                    // must never count towards the Alliance's two waves.
+                    for (ObjectGuid const& guid : _horde)
+                        if (Creature* guard = instance->GetCreature(guid))
+                            guard->SetReactState(REACT_AGGRESSIVE);
+                    std::list<TempSummon*> flank;
+                    instance->SummonCreatureGroup(8, &flank);
+                    if (Creature* sylvanas = GetCreature(NPC_SYLVANAS))
+                        for (TempSummon* demon : flank)
+                            demon->AI()->AttackStart(sylvanas);
+                    break;
+                }
+                case EVENT_CROSS_THE_CHASM:
+                    CreateBridge({ 1536.26f, 1776.97f, 37.263f, 2.03f });
+                    March(GetCreature(NPC_VARIAN), AcrossTheChasm, 0.0f);
+                    March(GetCreature(NPC_JAINA), AcrossTheChasm, 1.5f);
+                    March(GetCreature(NPC_GENN), AcrossTheChasm, -1.5f);
+                    March(GetCreature(NPC_MEKKATORQUE), AcrossTheChasm, 3.0f);
+                    _story.ScheduleEvent(EVENT_RIDGE, 20500);
+                    break;
+                case EVENT_RIDGE:
+                    Dialogue(CONVERSATION_THE_RIDGE);
+                    _story.ScheduleEvent(EVENT_APPROACH_TOMB, 13839);
+                    break;
+                case EVENT_APPROACH_TOMB:
+                    ApproachTomb();
+                    break;
+                case EVENT_READY_TO_FIGHT:
+                    _atTomb = true;
+                    instance->GetInstanceScenario()->SetCheckpoint(5027);
                     break;
                 default:
                     Dialogue(eventId);
@@ -885,6 +1055,10 @@ public:
                             FindTirion(player);
                     });
                     break;
+                case STOP_GULDAN:
+                    if (!_confronted && _atTomb)
+                        ForParticipants([this](Player* player) { ConfrontGuldan(player); });
+                    break;
                 default:
                     break;
             }
@@ -904,9 +1078,12 @@ public:
         bool _showingCliff = false;
         bool _descending = false;
         GuidUnorderedSet _beachDemons;
+        GuidUnorderedSet _horde;
         GuidUnorderedSet _cliffArrivals;
         bool _showingCity = false;
         bool _atChasm = false;
+        bool _atTomb = false;
+        bool _confronted = false;
         GuidUnorderedSet _cityArrivals;
         ObjectGuid _commandShip;
         ObjectGuid _reinforcement;

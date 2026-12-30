@@ -145,6 +145,12 @@ namespace BrokenShore
         NPC_KROSUS_SENTRY        = 113130,
         NPC_KROSUS_FELBLAZE      = 113131,
         NPC_KROSUS               = 90544,
+        NPC_FELSTALKER_DREADHOUND = 105199,
+        NPC_SHADOWSTALKER        = 111074,
+        NPC_SPINEBREAKER         = 105205,
+        NPC_LORD_JARAXXUS        = 105179,
+        NPC_BRUTALLUS            = 91902,
+        NPC_TICHONDRIUS          = 90688,
         NPC_GULDAN               = 94276
     };
 
@@ -152,7 +158,8 @@ namespace BrokenShore
     {
         ACTION_LAND = 1,
         ACTION_RESCUE,
-        ACTION_TIRION
+        ACTION_TIRION,
+        ACTION_CONFRONT_GULDAN
     };
 
     enum Data : uint32
@@ -160,7 +167,9 @@ namespace BrokenShore
         DATA_CLIFF_ARRIVAL = 10,
         DATA_CITY_ARRIVAL,
         DATA_CITY_OBJECTIVE,
-        DATA_RESCUED
+        DATA_RESCUED,
+        DATA_DEMON_SLAIN,
+        DATA_EXTRACT_SURVIVORS
     };
 
     enum Conversations : uint32
@@ -187,6 +196,7 @@ namespace BrokenShore
         CONVERSATION_KROSUS_25    = 3583,
         CONVERSATION_KROSUS_DIES  = 3584,
         CONVERSATION_THE_RIDGE    = 3585,
+        CONVERSATION_COMBINED_ARMIES = 3591,
         CONVERSATION_SECOND_SPIRE = 2865
     };
 
@@ -203,6 +213,7 @@ namespace BrokenShore
         GO_PORTAL_FOUR      = 254018,
         GO_LEGION_CAGE      = 240535,
         GO_ICE_BRIDGE       = 242549,
+        GO_HORDE_BRIDGE     = 254234,
         GO_LEGION_CAGE_PATH = 248819
     };
 
@@ -211,6 +222,13 @@ namespace BrokenShore
         return player->GetTeam() == ALLIANCE &&
             (player->GetQuestStatus(LegionIntro::QUEST_THE_BATTLE_FOR_BROKEN_SHORE) == QUEST_STATUS_INCOMPLETE ||
              player->GetQuestStatus(LegionIntro::QUEST_BROKEN_SHORE_BOOST) == QUEST_STATUS_INCOMPLETE);
+    }
+
+    inline bool AssaultComplete(Player const* player)
+    {
+        return player->GetTeam() == ALLIANCE &&
+            (player->GetQuestStatus(LegionIntro::QUEST_THE_BATTLE_FOR_BROKEN_SHORE) == QUEST_STATUS_COMPLETE ||
+             player->GetQuestStatus(LegionIntro::QUEST_BROKEN_SHORE_BOOST) == QUEST_STATUS_COMPLETE);
     }
 }
 
