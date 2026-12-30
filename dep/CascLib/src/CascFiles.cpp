@@ -465,8 +465,8 @@ static int GetDefaultLocaleMask(TCascStorage * hs, PQUERY_KEY pTagsString)
 
     while(szTagPtr < szTagEnd)
     {
-        // Get the next part
-        szNext = strchr(szTagPtr, ' ');
+        // Legion .build.info files can separate tags with '?' or spaces.
+        szNext = strpbrk(szTagPtr, " ?");
         if(szNext != NULL)
             *szNext++ = 0;
 
@@ -477,8 +477,8 @@ static int GetDefaultLocaleMask(TCascStorage * hs, PQUERY_KEY pTagsString)
         if(szNext == NULL)
             break;
 
-        // Skip spaces
-        while(szNext < szTagEnd && szNext[0] == ' ')
+        // Skip repeated delimiters
+        while(szNext < szTagEnd && (szNext[0] == ' ' || szNext[0] == '?'))
             szNext++;
         szTagPtr = szNext;
     }
