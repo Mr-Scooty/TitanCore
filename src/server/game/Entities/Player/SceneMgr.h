@@ -33,9 +33,16 @@ enum SceneFlags
 
 class Player;
 struct Position;
-struct SceneTemplate;
 
-typedef std::map<uint32, SceneTemplate const*> SceneTemplateByInstance;
+struct SceneTemplate
+{
+    uint32 SceneId;
+    uint32 PlaybackFlags;
+    uint32 ScenePackageId;
+    uint32 ScriptId;
+};
+
+typedef std::map<uint32, SceneTemplate> SceneTemplateByInstance;
 
 class TC_GAME_API SceneMgr
 {

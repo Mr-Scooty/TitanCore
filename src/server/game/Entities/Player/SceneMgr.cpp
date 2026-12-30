@@ -95,57 +95,60 @@ void SceneMgr::CancelScene(uint32 sceneInstanceID, bool removeFromMap /*= true*/
 
 void SceneMgr::OnSceneTrigger(uint32 sceneInstanceID, std::string const& triggerName)
 {
-    if (!HasScene(sceneInstanceID))
+    auto itr = _scenesByInstance.find(sceneInstanceID);
+    if (itr == _scenesByInstance.end())
         return;
 
     if (_isDebuggingScenes)
         ChatHandler(GetPlayer()->GetSession()).PSendSysMessage(LANG_COMMAND_SCENE_DEBUG_TRIGGER, sceneInstanceID, triggerName.c_str());
 
-    SceneTemplate const* sceneTemplate = GetSceneTemplateFromInstanceId(sceneInstanceID);
-    sScriptMgr->OnSceneTrigger(GetPlayer(), sceneInstanceID, sceneTemplate, triggerName);
+    SceneTemplate const sceneTemplate = itr->second;
+    sScriptMgr->OnSceneTrigger(GetPlayer(), sceneInstanceID, &sceneTemplate, triggerName);
 }
 
 void SceneMgr::OnSceneCancel(uint32 sceneInstanceID)
 {
-    if (!HasScene(sceneInstanceID))
+    auto itr = _scenesByInstance.find(sceneInstanceID);
+    if (itr == _scenesByInstance.end())
         return;
 
     if (_isDebuggingScenes)
         ChatHandler(GetPlayer()->GetSession()).PSendSysMessage(LANG_COMMAND_SCENE_DEBUG_CANCEL, sceneInstanceID);
 
-    SceneTemplate const* sceneTemplate = GetSceneTemplateFromInstanceId(sceneInstanceID);
+    SceneTemplate const sceneTemplate = itr->second;
 
     // Must be done before removing aura
-    RemoveSceneInstanceId(sceneInstanceID);
+    _scenesByInstance.erase(itr);
 
-    if (sceneTemplate->SceneId != 0)
-        RemoveAurasDueToSceneId(sceneTemplate->SceneId);
+    if (sceneTemplate.SceneId != 0)
+        RemoveAurasDueToSceneId(sceneTemplate.SceneId);
 
-    sScriptMgr->OnSceneCancel(GetPlayer(), sceneInstanceID, sceneTemplate);
+    sScriptMgr->OnSceneCancel(GetPlayer(), sceneInstanceID, &sceneTemplate);
 
-    if (sceneTemplate->PlaybackFlags & SCENEFLAG_CANCEL_AT_END)
+    if (sceneTemplate.PlaybackFlags & SCENEFLAG_CANCEL_AT_END)
         CancelScene(sceneInstanceID, false);
 }
 
 void SceneMgr::OnSceneComplete(uint32 sceneInstanceID)
 {
-    if (!HasScene(sceneInstanceID))
+    auto itr = _scenesByInstance.find(sceneInstanceID);
+    if (itr == _scenesByInstance.end())
         return;
 
     if (_isDebuggingScenes)
         ChatHandler(GetPlayer()->GetSession()).PSendSysMessage(LANG_COMMAND_SCENE_DEBUG_COMPLETE, sceneInstanceID);
 
-    SceneTemplate const* sceneTemplate = GetSceneTemplateFromInstanceId(sceneInstanceID);
+    SceneTemplate const sceneTemplate = itr->second;
 
     // Must be done before removing aura
-    RemoveSceneInstanceId(sceneInstanceID);
+    _scenesByInstance.erase(itr);
 
-    if (sceneTemplate->SceneId != 0)
-        RemoveAurasDueToSceneId(sceneTemplate->SceneId);
+    if (sceneTemplate.SceneId != 0)
+        RemoveAurasDueToSceneId(sceneTemplate.SceneId);
 
-    sScriptMgr->OnSceneComplete(GetPlayer(), sceneInstanceID, sceneTemplate);
+    sScriptMgr->OnSceneComplete(GetPlayer(), sceneInstanceID, &sceneTemplate);
 
-    if (sceneTemplate->PlaybackFlags & SCENEFLAG_CANCEL_AT_END)
+    if (sceneTemplate.PlaybackFlags & SCENEFLAG_CANCEL_AT_END)
         CancelScene(sceneInstanceID, false);
 }
 
@@ -154,14 +157,14 @@ bool SceneMgr::HasScene(uint32 sceneInstanceID, uint32 sceneScriptPackageId /*= 
     auto itr = _scenesByInstance.find(sceneInstanceID);
 
     if (itr != _scenesByInstance.end())
-        return !sceneScriptPackageId || sceneScriptPackageId == itr->second->ScenePackageId;
+        return !sceneScriptPackageId || sceneScriptPackageId == itr->second.ScenePackageId;
 
     return false;
 }
 
 void SceneMgr::AddInstanceIdToSceneMap(uint32 sceneInstanceID, SceneTemplate const* sceneTemplate)
 {
-    _scenesByInstance[sceneInstanceID] = sceneTemplate;
+    _scenesByInstance[sceneInstanceID] = *sceneTemplate;
 }
 
 void SceneMgr::CancelSceneBySceneId(uint32 sceneId)
@@ -169,7 +172,7 @@ void SceneMgr::CancelSceneBySceneId(uint32 sceneId)
     std::vector<uint32> instancesIds;
 
     for (auto const& itr : _scenesByInstance)
-        if (itr.second->SceneId == sceneId)
+        if (itr.second.SceneId == sceneId)
             instancesIds.push_back(itr.first);
 
     for (uint32 sceneInstanceID : instancesIds)
@@ -180,8 +183,8 @@ void SceneMgr::CancelSceneByPackageId(uint32 sceneScriptPackageId)
 {
     std::vector<uint32> instancesIds;
 
-    for (auto itr : _scenesByInstance)
-        if (itr.second->ScenePackageId == sceneScriptPackageId)
+    for (auto const& itr : _scenesByInstance)
+        if (itr.second.ScenePackageId == sceneScriptPackageId)
             instancesIds.push_back(itr.first);
 
     for (uint32 sceneInstanceID : instancesIds)
@@ -211,7 +214,7 @@ SceneTemplate const* SceneMgr::GetSceneTemplateFromInstanceId(uint32 sceneInstan
     auto itr = _scenesByInstance.find(sceneInstanceID);
 
     if (itr != _scenesByInstance.end())
-        return itr->second;
+        return &itr->second;
 
     return nullptr;
 }
@@ -220,8 +223,8 @@ uint32 SceneMgr::GetActiveSceneCount(uint32 sceneScriptPackageId /*= 0*/)
 {
     uint32 activeSceneCount = 0;
 
-    for (auto itr : _scenesByInstance)
-        if (!sceneScriptPackageId || itr.second->ScenePackageId == sceneScriptPackageId)
+    for (auto const& itr : _scenesByInstance)
+        if (!sceneScriptPackageId || itr.second.ScenePackageId == sceneScriptPackageId)
             ++activeSceneCount;
 
     return activeSceneCount;

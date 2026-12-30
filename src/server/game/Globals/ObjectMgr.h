@@ -30,6 +30,7 @@
 #include "ObjectGuid.h"
 #include "Position.h"
 #include "QuestDef.h"
+#include "SceneMgr.h"
 #include "SharedDefines.h"
 #include "Trainer.h"
 #include "VehicleDefines.h"
@@ -746,14 +747,6 @@ typedef std::pair<GraveYardContainer::iterator, GraveYardContainer::iterator> Gr
 typedef std::unordered_map<uint32, VendorItemData> CacheVendorItemContainer;
 
 typedef std::unordered_map<uint32, std::string> RealmNameContainer;
-
-struct SceneTemplate
-{
-    uint32 SceneId;
-    uint32 PlaybackFlags;
-    uint32 ScenePackageId;
-    uint32 ScriptId;
-};
 
 typedef std::unordered_map<uint32, SceneTemplate> SceneTemplateContainer;
 
