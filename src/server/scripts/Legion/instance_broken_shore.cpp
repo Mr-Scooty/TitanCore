@@ -463,7 +463,11 @@ public:
             if (!anchor || anchor->GetEntry() != NPC_ANCHOR_VEHICLE)
                 return;
 
-            bool siegeCannon = Step() == RAZE_THE_BLACK_CITY;
+            GameObject* spire = FindAnchorObjective(anchor, Step());
+            if (!spire || !spire->isSpawned())
+                return;
+
+            bool siegeCannon = spire->GetEntry() == GO_SIEGE_CANNON;
             // In the city each crystal counts. The beach requires a whole spire.
             if (siegeCannon)
                 Credit(CITY_ONE);
@@ -471,12 +475,9 @@ public:
             if (++_crystals[anchor->GetGUID()] != 3)
                 return;
 
-            if (GameObject* spire = anchor->FindNearestGameObject(siegeCannon ? GO_SIEGE_CANNON : GO_SPIRE_OF_WOE, 10.0f))
-            {
-                spire->SetGoState(GO_STATE_ACTIVE);
-                spire->SetRespawnTime(DAY);
-                spire->UpdateObjectVisibility();
-            }
+            spire->SetGoState(GO_STATE_ACTIVE);
+            spire->SetRespawnTime(DAY);
+            spire->UpdateObjectVisibility();
             anchor->DespawnOrUnsummon(1000);
             if (siegeCannon)
                 return;

@@ -161,13 +161,40 @@ struct npc_broken_shore_crystal : public NullCreatureAI
 {
     explicit npc_broken_shore_crystal(Creature* creature) : NullCreatureAI(creature) { }
 
-    void UpdateAI(uint32 /*diff*/) override
+    void Reset() override
     {
+        me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+        _check = 0;
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        Unit* vehicle = me->GetVehicleBase();
+        if (!vehicle)
+            return;
+
+        // The next area can already be loaded during the previous step.
+        if (me->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC))
+        {
+            if (_check <= diff)
+            {
+                _check = 500;
+                if (InstanceScript* script = me->GetInstanceScript())
+                    if (FindAnchorObjective(vehicle, script->GetData(DATA_STORY_STEP)))
+                        me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+            }
+            else
+                _check -= diff;
+        }
+
         // The visual's periodic trigger needs a channel caster. Applying
         // the aura directly does not start the channel.
-        if (me->GetVehicle() && !me->HasUnitState(UNIT_STATE_CASTING))
+        if (!me->HasUnitState(UNIT_STATE_CASTING))
             me->CastSpell(me, SPELL_EMPOWER_SPIRE, false);
     }
+
+private:
+    uint32 _check = 0;
 };
 
 struct npc_broken_shore_spire : public NullCreatureAI

@@ -234,6 +234,17 @@ namespace BrokenShore
         GO_LEGION_CAGE_PATH = 248819
     };
 
+    // Beach spires and city cannons use the same rotating vehicle and
+    // passengers. Only the structure under the vehicle identifies the goal.
+    inline GameObject* FindAnchorObjective(Unit const* vehicle, uint32 step)
+    {
+        if (step == STORM_THE_BEACH)
+            return vehicle->FindNearestGameObject(GO_SPIRE_OF_WOE, 10.0f);
+        if (step == RAZE_THE_BLACK_CITY)
+            return vehicle->FindNearestGameObject(GO_SIEGE_CANNON, 10.0f);
+        return nullptr;
+    }
+
     inline bool OnMission(Player const* player)
     {
         return player->GetTeam() == ALLIANCE &&

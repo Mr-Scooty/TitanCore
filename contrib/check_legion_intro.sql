@@ -227,6 +227,15 @@ LEFT JOIN gameobject_template_addon a ON a.entry = m.entry AND (a.flags & 104857
 WHERE g.entry IS NULL OR a.entry IS NULL
    OR (m.entry = 251513 AND (g.type <> 15 OR g.Data0 <> 5698 OR (a.flags & 40) <> 40));
 
+-- Each crystal vehicle needs its own structure within the script's search range.
+SELECT 'Crystal vehicle without matching structure' AS problem, c.guid
+FROM creature c LEFT JOIN gameobject g ON g.map = c.map
+    AND g.id = IF(c.ScriptName = 'npc_broken_shore_spire', 240194, 240214)
+    AND POW(c.position_x - g.position_x, 2) + POW(c.position_y - g.position_y, 2)
+        + POW(c.position_z - g.position_z, 2) <= 100
+WHERE c.map = 1460 AND c.id = 109494
+GROUP BY c.guid HAVING COUNT(g.guid) <> 1;
+
 -- A full clear of the Black City must fill tree 42770 without respawns.
 -- The spire vehicles each carry three crystals. The scripted rescue
 -- near the entrance and the four gateway anchors belong to earlier events.
