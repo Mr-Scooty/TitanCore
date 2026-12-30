@@ -194,6 +194,9 @@ namespace
 
     ObjectData const Actors[] =
     {
+        { NPC_FEL_LORD_KURDUZ, NPC_FEL_LORD_KURDUZ },
+        { NPC_FEL_LORD_RAKKAN, NPC_FEL_LORD_RAKKAN },
+        { NPC_FEL_LORD_ZARDAK, NPC_FEL_LORD_ZARDAK },
         { NPC_ARGANOTH, NPC_ARGANOTH },
         { NPC_GENN, NPC_GENN },
         { NPC_JAINA, NPC_JAINA },
@@ -365,10 +368,35 @@ public:
 
         void ChargeBeach()
         {
+            // Parties can clear the spires in any order. Let the leaders
+            // pick up the next surviving Fel Lord once their pack is dead.
+            Creature* target = nullptr;
+            if (Step() == STORM_THE_BEACH)
+            {
+                for (uint32 entry : { NPC_FEL_LORD_KURDUZ, NPC_FEL_LORD_RAKKAN, NPC_FEL_LORD_ZARDAK })
+                    if (Creature* lord = GetCreature(entry))
+                        if (lord->IsAlive())
+                        {
+                            target = lord;
+                            break;
+                        }
+            }
+            else if (Step() == DEFEAT_COMMANDER)
+                target = GetCreature(NPC_ARGANOTH);
+            else
+                return;
+
+            _story.ScheduleEvent(EVENT_CHARGE_BEACH, 2000);
+            if (!target || target->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC))
+                return;
+
             for (uint32 entry : { NPC_GENN, NPC_JAINA })
                 if (Creature* leader = GetCreature(entry))
-                    if (Creature* target = leader->FindNearestCreature(NPC_FEL_LORD_KURDUZ, 110.0f))
+                    if (!leader->GetVictim() && !leader->IsInEvadeMode())
+                    {
+                        leader->SetHomePosition(target->GetHomePosition());
                         leader->AI()->AttackStart(target);
+                    }
         }
 
         void BreakAnchor(Unit* unit)
