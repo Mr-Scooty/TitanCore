@@ -49,6 +49,9 @@ Scenario::~Scenario()
 void Scenario::Reset()
 {
     CriteriaHandler::Reset();
+    for (auto const& step : _data->Steps)
+        SetStepState(step.second, SCENARIO_STEP_NOT_STARTED);
+
     SetStep(GetFirstStep());
 }
 
@@ -76,6 +79,9 @@ void Scenario::CompleteStep(ScenarioStepEntry const* step)
     }
 
     SetStep(newStep);
+    if (newStep)
+        return;
+
     if (IsComplete())
         CompleteScenario();
     else

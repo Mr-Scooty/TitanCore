@@ -494,6 +494,7 @@ void CriteriaHandler::UpdateCriteria(CriteriaTypes type, uint64 miscValue1 /*= 0
             case CRITERIA_TYPE_HK_CLASS:
             case CRITERIA_TYPE_HK_RACE:
             case CRITERIA_TYPE_BG_OBJECTIVE_CAPTURE:
+            case CRITERIA_TYPE_SEND_EVENT_SCENARIO:
             case CRITERIA_TYPE_HONORABLE_KILL:
             case CRITERIA_TYPE_SPECIAL_PVP_KILL:
             case CRITERIA_TYPE_GET_KILLING_BLOWS:
@@ -768,7 +769,6 @@ void CriteriaHandler::UpdateCriteria(CriteriaTypes type, uint64 miscValue1 /*= 0
             case CRITERIA_TYPE_SEND_EVENT:
             case CRITERIA_TYPE_COOK_RECIPES_GUILD:
             case CRITERIA_TYPE_EARN_PET_BATTLE_ACHIEVEMENT_POINTS:
-            case CRITERIA_TYPE_SEND_EVENT_SCENARIO:
             case CRITERIA_TYPE_RELEASE_SPIRIT:
             case CRITERIA_TYPE_OWN_PET:
             case CRITERIA_TYPE_GARRISON_COMPLETE_DUNGEON_ENCOUNTER:
@@ -1099,6 +1099,7 @@ bool CriteriaHandler::IsCompletedCriteria(Criteria const* criteria, uint64 requi
     {
         case CRITERIA_TYPE_WIN_BG:
         case CRITERIA_TYPE_KILL_CREATURE:
+        case CRITERIA_TYPE_SEND_EVENT_SCENARIO:
         case CRITERIA_TYPE_REACH_LEVEL:
         case CRITERIA_TYPE_REACH_GUILD_LEVEL:
         case CRITERIA_TYPE_REACH_SKILL_LEVEL:
@@ -1533,6 +1534,10 @@ bool CriteriaHandler::RequirementsSatisfied(Criteria const* criteria, uint64 mis
             break;
         case CRITERIA_TYPE_BG_OBJECTIVE_CAPTURE:
             if (!miscValue1 || miscValue1 != criteria->Entry->Asset.ObjectiveId)
+                return false;
+            break;
+        case CRITERIA_TYPE_SEND_EVENT_SCENARIO:
+            if (!miscValue1 || miscValue1 != criteria->Entry->Asset.ID)
                 return false;
             break;
         case CRITERIA_TYPE_HONORABLE_KILL_AT_AREA:
