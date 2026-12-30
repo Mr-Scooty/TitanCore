@@ -32,9 +32,13 @@ namespace
     }
 }
 
+void AddSC_stormwind_harbor();
+
 void AddLegionScripts()
 {
     RegisterShipModel(12843, 652526, "Transport_Alliance_Battleship.wmo");
     RegisterShipModel(18022, 774028, "Transport_Alliance_Battleship_Sunken.wmo");
     RegisterShipModel(28177, 1139872, "7An_Alliancegunship.wmo");
+
+    AddSC_stormwind_harbor();
 }
