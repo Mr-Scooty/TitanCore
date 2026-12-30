@@ -20,6 +20,7 @@
 #include "AreaTriggerAI.h"
 #include "Creature.h"
 #include "GameObject.h"
+#include "GameObjectAI.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "PassiveAI.h"
@@ -68,7 +69,11 @@ namespace
         NPC_FELGUARD         = 109527,
         NPC_ECHO_OF_ALGALON  = 109529,
         NPC_BEAMING_EYE      = 106053,
-        GO_FEL_BARRIER       = 251599
+        GO_FEL_BARRIER       = 251599,
+        GO_SIGIL_UPPER       = 194767,
+        GO_SIGIL_LOWER       = 194911,
+        GO_UNIVERSE_GLOBE    = 194148,
+        GO_PORTAL_KARAZHAN   = 258721
     };
 
     enum ExpeditionSpells : uint32
@@ -82,7 +87,10 @@ namespace
         SPELL_FEL_CLEAVE         = 215925,
         SPELL_BEAMING_EYE        = 210157,
         SPELL_BEAMING_GAZE       = 210161,
-        SPELL_GAZE_HIT           = 210160
+        SPELL_GAZE_HIT           = 210160,
+        SPELL_MESSAGE_HEARD      = 218870,
+        SPELL_TO_KARAZHAN        = 226766,
+        SPELL_TELEPORT_VISUAL    = 226678
     };
 
     enum ExpeditionDialogue : uint32
@@ -99,7 +107,13 @@ namespace
         SAY_MUCH_BETTER           = 117062,
         SAY_THE_LEGION            = 115541,
         MENU_DISPEL               = 20460,
-        TEXT_DISPEL               = 30620
+        TEXT_DISPEL               = 30620,
+        TEXT_SNAP                 = 116032,
+        SAY_REMEMBER              = 116304,
+        MENU_ENTER                = 20462,
+        TEXT_ENTER                = 30623,
+        MENU_LEAVE                = 20461,
+        TEXT_LEAVE                = 30622
     };
 
     enum ExpeditionEvents : uint32
@@ -115,12 +129,25 @@ namespace
         EVENT_BARRIER,
         EVENT_GUIDE_LEAVES,
         EVENT_DISPEL,
-        EVENT_RESCUE
+        EVENT_RESCUE,
+        EVENT_REUNION,
+        EVENT_ESCORT,
+        EVENT_DOOR,
+        EVENT_DESCEND,
+        EVENT_PLANETARIUM,
+        EVENT_REMEMBER,
+        EVENT_ALGALON,
+        EVENT_PILLARS,
+        EVENT_PORTAL,
+        EVENT_KHADGAR_LEAVES,
+        EVENT_FAREWELL
     };
 
     enum ExpeditionActions : uint32
     {
-        DATA_DISPEL = 10
+        DATA_DISPEL = 10,
+        DATA_ENTER,
+        DATA_LEAVE
     };
 
     ObjectData const Actors[] =
@@ -137,6 +164,9 @@ namespace
     ObjectData const Objects[] =
     {
         { GO_FEL_BARRIER, GO_FEL_BARRIER },
+        { GO_SIGIL_UPPER, GO_SIGIL_UPPER },
+        { GO_SIGIL_LOWER, GO_SIGIL_LOWER },
+        { GO_UNIVERSE_GLOBE, GO_UNIVERSE_GLOBE },
         { 0, 0 }
     };
 
@@ -168,6 +198,38 @@ namespace
         { 1701.0f, -107.0f, 427.30f }
     };
 
+    Position const ToMagni[] =
+    {
+        { 1701.0f, -114.0f, 427.27f },
+        { 1699.0f, -125.0f, 427.24f },
+        { 1695.0f, -132.0f, 427.31f }
+    };
+
+    Position const ToTheDoor[] =
+    {
+        { 1694.0f, -135.0f, 427.31f },
+        { 1687.7f, -141.9f, 427.30f },
+        { 1681.0f, -152.0f, 427.30f },
+        { 1660.0f, -163.0f, 427.30f },
+        { 1643.0f, -168.0f, 427.30f },
+        { 1632.0f, -177.0f, 427.30f }
+    };
+
+    Position const PlanetariumRamp[] =
+    {
+        { 1632.0f, -189.6f, 427.40f },
+        { 1632.0f, -192.0f, 427.10f },
+        { 1632.0f, -213.3f, 418.70f },
+        { 1632.0f, -215.5f, 418.40f },
+        { 1632.0f, -226.3f, 418.40f },
+        { 1632.0f, -231.9f, 417.33f },
+        { 1632.0f, -285.0f, 417.32f },
+        { 1632.0f, -307.6f, 417.32f }
+    };
+
+    Position const PortalPosition = { 1642.6f, -307.5f, 417.32f, 3.14f };
+    Position const AlgalonPosition = { 1632.0f, -314.0f, 417.32f, 1.57f };
+
     struct Invader
     {
         uint32 Entry;
@@ -191,6 +253,13 @@ namespace
     bool IsExplorer(Player const* player)
     {
         return player && player->IsAlive() && player->GetQuestStatus(QUEST_THE_DIAMOND_KING) == QUEST_STATUS_INCOMPLETE;
+    }
+
+    bool CanLeave(Player const* player)
+    {
+        return player->IsAlive() && !player->IsInCombat() && !player->IsBeingTeleported() &&
+            (IsExplorer(player) || player->GetQuestStatus(QUEST_THE_DIAMOND_KING) == QUEST_STATUS_COMPLETE) &&
+            player->GetReqKillOrCastCurrentCount(QUEST_THE_DIAMOND_KING, 109962);
     }
 }
 
@@ -226,6 +295,25 @@ public:
                     creature->SetReactState(REACT_PASSIVE);
                     if (creature->GetEntry() == NPC_MAGNI)
                         creature->SetStandState(UNIT_STAND_STATE_KNEEL);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        void OnGameObjectCreate(GameObject* object) override
+        {
+            StoryScenario::OnGameObjectCreate(object);
+            switch (object->GetEntry())
+            {
+                case GO_FEL_BARRIER:
+                    if (_dispelled)
+                        object->SetGoState(GO_STATE_ACTIVE);
+                    break;
+                case GO_SIGIL_UPPER:
+                case GO_SIGIL_LOWER:
+                    if (_doorOpen)
+                        object->SetGoState(GO_STATE_ACTIVE);
                     break;
                 default:
                     break;
@@ -311,7 +399,15 @@ public:
         void SetGuidData(uint32 type, ObjectGuid guid) override
         {
             Player* player = ObjectAccessor::GetPlayer(instance, guid);
-            if (!IsExplorer(player) || player->IsInCombat())
+            if (!player || player->IsInCombat())
+                return;
+
+            if (type == DATA_LEAVE && CanLeave(player))
+            {
+                player->CastSpell(player, SPELL_TO_KARAZHAN, true);
+                return;
+            }
+            if (!IsExplorer(player))
                 return;
 
             if (type == DATA_DISPEL && Step() == STEP_BRING_DOWN_BARRIER)
@@ -322,6 +418,20 @@ public:
                         khadgar->SetFacingTo(4.71f);
                         khadgar->CastSpell(khadgar, SPELL_CHANNEL, true);
                         _events.ScheduleEvent(EVENT_DISPEL, 3200);
+                    }
+
+            if (type == DATA_ENTER && Step() == STEP_ENTER_PLANETARIUM)
+                if (Creature* magni = GetCreature(NPC_MAGNI))
+                    if (magni->HasFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP) && player->IsWithinDistInMap(magni, INTERACTION_DISTANCE))
+                    {
+                        magni->RemoveFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+                        magni->TextEmote(TEXT_SNAP, player);
+                        _doorOpen = true;
+                        for (uint32 door : { GO_SIGIL_UPPER, GO_SIGIL_LOWER })
+                            if (GameObject* sigil = GetGameObject(door))
+                                sigil->SetGoState(GO_STATE_ACTIVE);
+                        Credit(CRITERIA_DOOR_OPENED, player);
+                        _events.ScheduleEvent(EVENT_DESCEND, 2300);
                     }
         }
 
@@ -351,6 +461,111 @@ public:
                     magni->Say(SAY_MUCH_BETTER);
                 }
                 _events.ScheduleEvent(EVENT_RESCUE, 2200);
+            }
+        }
+
+        void UpdatePlanetarium(uint32 eventId, Player* player)
+        {
+            Creature* magni = GetCreature(NPC_MAGNI);
+            Creature* brann = GetCreature(NPC_BRANN);
+            Creature* khadgar = GetCreature(NPC_KHADGAR);
+            switch (eventId)
+            {
+                case EVENT_REUNION:
+                    if (magni && brann)
+                    {
+                        magni->SetFacingToObject(brann);
+                        brann->SetFacingToObject(magni);
+                    }
+                    Dialogue(CONVERSATION_THE_SPEAKER);
+                    _events.ScheduleEvent(EVENT_ESCORT, 15400);
+                    break;
+                case EVENT_ESCORT:
+                    Travel(NPC_MAGNI, ToTheDoor, 0.0f, 0.0f, true);
+                    Travel(NPC_BRANN, ToTheDoor, -1.6f, 1.5f, true);
+                    Travel(NPC_KHADGAR, ToTheDoor, 1.6f, 1.5f, true);
+                    _events.ScheduleEvent(EVENT_DOOR, 36000);
+                    break;
+                case EVENT_DOOR:
+                    _atDoor = true;
+                    break;
+                case EVENT_DESCEND:
+                    Travel(NPC_MAGNI, PlanetariumRamp, 0.0f, 0.0f, true);
+                    Travel(NPC_BRANN, PlanetariumRamp, -2.8f, 0.0f, true);
+                    Travel(NPC_KHADGAR, PlanetariumRamp, 2.8f, 0.0f, true);
+                    _events.ScheduleEvent(EVENT_PLANETARIUM, 53200);
+                    break;
+                case EVENT_PLANETARIUM:
+                    _inPlanetarium = true;
+                    if (magni && brann)
+                    {
+                        magni->SetFacingToObject(brann);
+                        brann->SetFacingToObject(magni);
+                        if (khadgar)
+                            khadgar->SetFacingToObject(magni);
+                    }
+                    break;
+                case EVENT_REMEMBER:
+                    if (Conversation* story = Conversation::CreateConversation(CONVERSATION_THE_PILLARS, player, player->GetPosition(), { player->GetGUID() }))
+                    {
+                        _conversation = story->GetGUID();
+                        _events.ScheduleEvent(EVENT_ALGALON, 4150);
+                        _events.ScheduleEvent(EVENT_PILLARS, 29400);
+                        _events.ScheduleEvent(EVENT_PORTAL, 103100);
+                    }
+                    else
+                        _inPlanetarium = true;
+                    break;
+                case EVENT_ALGALON:
+                    if (TempSummon* echo = instance->SummonCreature(NPC_ECHO_OF_ALGALON, AlgalonPosition, nullptr, 25250))
+                    {
+                        echo->SetTempSummonType(TEMPSUMMON_TIMED_DESPAWN);
+                        if (Conversation* story = instance->GetConversation(_conversation))
+                            story->AddActor(echo->GetGUID(), 2);
+                        if (brann)
+                            brann->SetFacingToObject(echo);
+                    }
+                    break;
+                case EVENT_PILLARS:
+                    if (GameObject* globe = GetGameObject(GO_UNIVERSE_GLOBE))
+                        globe->SetGoState(GO_STATE_ACTIVE);
+                    if (brann && magni)
+                        brann->SetFacingToObject(magni);
+                    break;
+                case EVENT_PORTAL:
+                    // Khadgar leaves after hearing where to look for the
+                    // Pillars. The brothers stay to finish their farewell.
+                    if (!instance->GetConversation(_conversation) || !magni || !player->IsWithinDistInMap(magni, 50.0f))
+                    {
+                        _inPlanetarium = true;
+                        break;
+                    }
+                    player->CastSpell(player, SPELL_MESSAGE_HEARD, true);
+                    Credit(CRITERIA_MESSAGE_HEARD, player);
+                    if (khadgar)
+                        khadgar->GetMotionMaster()->MovePoint(1, 1641.6f, -307.5f, 417.32f, false);
+                    _events.ScheduleEvent(EVENT_KHADGAR_LEAVES, 1600);
+                    _events.ScheduleEvent(EVENT_FAREWELL, 3600);
+                    break;
+                case EVENT_KHADGAR_LEAVES:
+                    if (khadgar)
+                        khadgar->CastSpell(khadgar, SPELL_TELEPORT_VISUAL, true);
+                    if (magni)
+                        magni->SummonGameObject(GO_PORTAL_KARAZHAN, PortalPosition,
+                            QuaternionData::fromEulerAnglesZYX(PortalPosition.GetOrientation(), 0.0f, 0.0f), DAY);
+                    break;
+                case EVENT_FAREWELL:
+                    if (khadgar)
+                        khadgar->SetVisible(false);
+                    if (magni)
+                    {
+                        magni->SetFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+                        if (brann)
+                            magni->SetFacingToObject(brann);
+                    }
+                    break;
+                default:
+                    break;
             }
         }
 
@@ -416,6 +631,7 @@ public:
                             khadgar->SetFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
                         break;
                     case EVENT_DISPEL:
+                        _dispelled = true;
                         if (Creature* khadgar = GetCreature(NPC_KHADGAR))
                             khadgar->RemoveAurasDueToSpell(SPELL_CHANNEL);
                         if (GameObject* barrier = GetGameObject(GO_FEL_BARRIER))
@@ -429,8 +645,12 @@ public:
                     case EVENT_RESCUE:
                         if (Creature* khadgar = GetCreature(NPC_KHADGAR))
                             khadgar->Say(SAY_THE_LEGION);
+                        Travel(NPC_BRANN, ToMagni, -1.8f, 0.0f);
+                        Travel(NPC_KHADGAR, ToMagni, 1.8f, 0.0f);
+                        _events.ScheduleEvent(EVENT_REUNION, 5500);
                         break;
                     default:
+                        UpdatePlanetarium(eventId, player);
                         break;
                 }
 
@@ -459,6 +679,22 @@ public:
                 InquisitorDialogue(player, CONVERSATION_PRISONER);
                 _events.ScheduleEvent(EVENT_BARRIER, 7700);
             }
+            else if (Step() == STEP_ESCORT_MAGNI && _atDoor && player->IsWithinDist3d(1632.0f, -177.0f, 427.3f, 13.0f))
+            {
+                if (Creature* magni = GetCreature(NPC_MAGNI))
+                {
+                    magni->SetFacingToObject(player);
+                    magni->SetFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+                    Credit(CRITERIA_AT_THE_DOOR, player);
+                }
+            }
+            else if (Step() == STEP_DIAMOND_KING && _inPlanetarium && player->IsWithinDist3d(1632.0f, -307.6f, 417.32f, 21.0f))
+            {
+                _inPlanetarium = false;
+                if (Creature* magni = GetCreature(NPC_MAGNI))
+                    magni->Say(SAY_REMEMBER);
+                _events.ScheduleEvent(EVENT_REMEMBER, 2600);
+            }
         }
 
     private:
@@ -467,6 +703,11 @@ public:
         bool _greeted = false;
         bool _welcomed = false;
         bool _searching = false;
+        bool _dispelled = false;
+        bool _atDoor = false;
+        bool _doorOpen = false;
+        bool _inPlanetarium = false;
+        ObjectGuid _conversation;
     };
 
     InstanceScript* GetInstanceScript(InstanceMap* map) const override
@@ -539,30 +780,59 @@ public:
 
     CreatureAI* GetAI(Creature* creature) const override
     {
+        if (creature->GetEntry() == NPC_MAGNI)
+            return new NullCreatureAI(creature);
+
         return new npc_ulduar_companion_ai(creature);
     }
 
     bool OnGossipHello(Player* player, Creature* creature) override
     {
-        if (creature->GetEntry() != NPC_KHADGAR || !IsExplorer(player))
+        InstanceScript* story = creature->GetInstanceScript();
+        if (!story)
             return false;
 
-        if (InstanceScript* story = creature->GetInstanceScript())
-            if (story->GetData(DATA_STORY_STEP) == STEP_BRING_DOWN_BARRIER)
-            {
-                AddGossipItemFor(player, MENU_DISPEL, 0, GOSSIP_SENDER_MAIN, DATA_DISPEL);
-                SendGossipMenuFor(player, TEXT_DISPEL, creature);
-                return true;
-            }
-        return false;
+        uint32 step = story->GetData(DATA_STORY_STEP);
+        if (creature->GetEntry() == NPC_KHADGAR && step == STEP_BRING_DOWN_BARRIER && IsExplorer(player))
+        {
+            AddGossipItemFor(player, MENU_DISPEL, 0, GOSSIP_SENDER_MAIN, DATA_DISPEL);
+            SendGossipMenuFor(player, TEXT_DISPEL, creature);
+        }
+        else if (creature->GetEntry() == NPC_MAGNI && step == STEP_ENTER_PLANETARIUM && IsExplorer(player))
+        {
+            AddGossipItemFor(player, MENU_ENTER, 0, GOSSIP_SENDER_MAIN, DATA_ENTER);
+            SendGossipMenuFor(player, TEXT_ENTER, creature);
+        }
+        else if (creature->GetEntry() == NPC_MAGNI && CanLeave(player))
+        {
+            AddGossipItemFor(player, MENU_LEAVE, 0, GOSSIP_SENDER_MAIN, DATA_LEAVE);
+            SendGossipMenuFor(player, TEXT_LEAVE, creature);
+        }
+        else
+            return false;
+
+        return true;
     }
 
     bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) override
     {
         CloseGossipMenuFor(player);
-        if (creature->GetEntry() == NPC_KHADGAR && action == DATA_DISPEL)
+        if ((creature->GetEntry() == NPC_KHADGAR && action == DATA_DISPEL) ||
+            (creature->GetEntry() == NPC_MAGNI && (action == DATA_ENTER || action == DATA_LEAVE)))
             if (InstanceScript* story = creature->GetInstanceScript())
                 story->SetGuidData(action, player->GetGUID());
+        return true;
+    }
+};
+
+struct go_diamond_king_karazhan : public GameObjectAI
+{
+    explicit go_diamond_king_karazhan(GameObject* object) : GameObjectAI(object) { }
+
+    bool GossipHello(Player* player, bool isUse) override
+    {
+        if (isUse && CanLeave(player))
+            player->CastSpell(player, SPELL_TO_KARAZHAN, true);
         return true;
     }
 };
@@ -690,6 +960,7 @@ void AddSC_instance_secrets_of_ulduar()
 {
     new instance_secrets_of_ulduar();
     new npc_ulduar_companion();
+    RegisterGameObjectAI(go_diamond_king_karazhan);
     RegisterCreatureAI(npc_ulduar_invader);
     RegisterCreatureAI(npc_ulduar_beaming_eye);
     RegisterAreaTriggerAI(at_ulduar_beaming_gaze);
