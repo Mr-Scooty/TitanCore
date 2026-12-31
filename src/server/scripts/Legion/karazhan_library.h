@@ -40,6 +40,8 @@ namespace LegionIntro
         GO_NOTABLE_ANTIQUITIES     = 253980
     };
 
+    GameObject* SummonArcaneBarrier(Creature* caster, Position const& position, float scale);
+
     class KarazhanLibrary
     {
     public:

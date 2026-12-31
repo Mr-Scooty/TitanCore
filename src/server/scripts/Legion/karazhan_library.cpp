@@ -45,7 +45,8 @@ namespace
         NPC_ARCANE_DOOR          = 101413,
         NPC_MYSTERIOUS_BOOK      = 101474,
         ITEM_NOTABLE_ANTIQUITIES = 140635,
-        GO_PORTAL_TO_DALARAN     = 254004
+        GO_PORTAL_TO_DALARAN     = 254004,
+        GO_ARCANE_FIELD          = 231090
     };
 
     enum LibrarySpells : uint32
@@ -148,6 +149,21 @@ namespace
         return player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS) == QUEST_STATUS_COMPLETE &&
             player->HasItemCount(ITEM_NOTABLE_ANTIQUITIES);
     }
+}
+
+GameObject* LegionIntro::SummonArcaneBarrier(Creature* caster, Position const& position, float scale)
+{
+    // The arcane field is visual only. The rune door has its own invisible
+    // collision model, and the reactivated sentries must reach the exit.
+    GameObject* field = caster->SummonGameObject(GO_ARCANE_FIELD, position,
+        QuaternionData::fromEulerAnglesZYX(position.GetOrientation(), 0.0f, 0.0f), DAY);
+    if (field)
+    {
+        field->SetObjectScale(scale);
+        field->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE);
+        field->EnableCollision(false);
+    }
+    return field;
 }
 
 void KarazhanLibrary::Enter()
@@ -426,6 +442,7 @@ void KarazhanLibrary::HandleEvent(uint32 eventId, Player* player, Creature* khad
             break;
         case EVENT_REINFORCE:
             khadgar->CastSpell(khadgar, SPELL_CHANNEL, true);
+            SummonArcaneBarrier(khadgar, Entrance, 0.16f);
             if (Creature* door = _story.instance->GetCreature(_entrance))
                 door->CastSpell(door, SPELL_ARCANE_BARRIER, true);
             break;

@@ -192,6 +192,8 @@ namespace
     };
 
     Position const ProtectorSpawn = { 1842.14f, 2246.86f, 79.98f, 1.95f };
+    Position const RuneDoor = { 1855.6f, 2249.9f, 79.97f, 6.04f };
+    Position const StairBarrier = { 1808.8f, 2291.7f, 79.98f, 3.04f };
 
     Position const ToBalcony[] =
     {
@@ -362,13 +364,15 @@ public:
                     return;
 
                 mark->RemoveFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+                if (Creature* khadgar = GetCreature(NPC_KHADGAR))
+                    khadgar->InterruptNonMeleeSpells(false, SPELL_ARCANE_BEAM);
                 mark->SetVisible(false);
                 if (Creature* left = instance->GetCreature(_leftMark))
                     left->SetVisible(false);
-                if (Creature* khadgar = GetCreature(NPC_KHADGAR))
-                    khadgar->RemoveAurasDueToSpell(SPELL_ARCANE_CHANNELING);
                 if (GameObject* door = GetGameObject(GO_ARCANE_BARRIER))
                     door->SetGoState(GO_STATE_ACTIVE);
+                if (GameObject* field = instance->GetGameObject(_ward))
+                    field->Delete();
 
                 _open = true;
                 Credit(eventId, player);
@@ -448,6 +452,8 @@ public:
             {
                 _started = true;
                 Appear(NPC_KHADGAR);
+                if (GameObject* field = SummonArcaneBarrier(khadgar, RuneDoor, 0.19f))
+                    _ward = field->GetGUID();
                 khadgar->SetFacingToObject(player);
                 Dialogue(CONVERSATION_ARCHMAGE);
                 _events.ScheduleEvent(EVENT_WALK_TO_STAIRS, 2750);
@@ -646,7 +652,8 @@ public:
                     break;
                 case EVENT_SHIELD:
                     khadgar->CastSpell(khadgar, SPELL_ARCANE_CHANNELING, true);
-                    Visual({ 1808.8f, 2291.7f, 79.98f, 3.04f }, SPELL_ARCANE_BARRIER);
+                    SummonArcaneBarrier(khadgar, StairBarrier, 0.18f);
+                    Visual(StairBarrier, SPELL_ARCANE_BARRIER);
                     _events.ScheduleEvent(EVENT_STAY_WITH_KHADGAR, 4500);
                     break;
                 case EVENT_STAY_WITH_KHADGAR:
@@ -680,7 +687,6 @@ public:
                     {
                         khadgar->SetFacingToObject(left);
                         khadgar->CastSpell(left, SPELL_ARCANE_BEAM, true);
-                        khadgar->CastSpell(khadgar, SPELL_ARCANE_CHANNELING, true);
                     }
                     if (Creature* right = instance->GetCreature(_rightMark))
                     {
@@ -748,6 +754,7 @@ public:
         EventMap _events;
         ObjectGuid _leftMark;
         ObjectGuid _rightMark;
+        ObjectGuid _ward;
         uint32 _checkpoint = 5280;
         bool _started = false;
         bool _open = false;
