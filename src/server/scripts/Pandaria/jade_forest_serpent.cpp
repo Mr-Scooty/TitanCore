@@ -249,6 +249,15 @@ struct npc_jade_scope_target : public ScriptedAI
 
     void DamageTaken(Unit* attacker, uint32& damage) override
     {
+        // Kiryn's Smoke Bomb makes the marked tiger trigger Sniper Shot
+        // on itself. Sully's scope uses an external shooter instead.
+        if (Player* listener = Listener(me, ON_THE_RIGHT_TRACK))
+        {
+            if (attacker != me && attacker != listener->GetVehicleBase())
+                damage = 0;
+            return;
+        }
+
         Player* player = Listener(me, FIRE_FROM_THE_SKY);
         if (!player || (attacker != player->GetVehicleBase() && attacker != FindCompanion(player, NPC_AMBER)))
             damage = 0;

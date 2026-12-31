@@ -34,6 +34,7 @@ namespace JadeReports
             { LITTLE_LU_REPORT,  55284, 55371, 103564, 103570, 53010, 870032, 5.2f,  { -159.5f, -2669.3f, 1.41f, 4.7f } },
             { TAKE_NO_PRISONERS, 55283, 55405, 103609, 103616, 53011, 870033, 2.25f, { -161.0f, -2661.0f, 1.21f, 4.7f } },
             { RIKO_REPORT,       55648, 55671, 104348, 104342, 53020, 870040, 4.6f,  { 1443.7f, -544.0f, 353.33f, 5.6f } },
+            { ON_THE_RIGHT_TRACK, 55646, 55680, 104365, 104343, 53021, 870041, 4.85f, { 1444.1f, -547.0f, 353.0f, 4.3f } },
             { LIKE_JINYU_IN_A_BARREL, 55647, 55702, 104462, 104345, 53023, 870043, 2.25f, { 1445.3f, -548.6f, 353.32f, 0.0f } }
         };
     }
@@ -262,6 +263,8 @@ public:
             Line(player, player->FindNearestCreature(55283, 55.0f), 54129, 700);
         else if (status == QUEST_STATUS_REWARDED && report->Quest == RIKO_REPORT)
             Line(player, player->FindNearestCreature(55647, 55.0f), 54359, 700);
+        else if (status == QUEST_STATUS_REWARDED && report->Quest == ON_THE_RIGHT_TRACK)
+            Line(player, player->FindNearestCreature(55648, 55.0f), 54416, 700);
     }
 };
 
