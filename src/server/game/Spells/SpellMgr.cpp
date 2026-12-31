@@ -3607,6 +3607,21 @@ void SpellMgr::LoadSpellInfoCorrections()
             const_cast<SpellEffectInfo*>(spellInfo->GetEffect(index))->TargetA = SpellImplicitTargetInfo(TARGET_UNIT_SRC_AREA_ENEMY);
     });
 
+    // The companion belongs next to the player, even at the cliff edge
+    // on the Scenic Overlook. Target 73 otherwise places him 30 yards out.
+    ApplySpellFix({ 106181 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->RadiusEntry = sSpellRadiusStore.LookupEntry(EFFECT_RADIUS_3_YARDS);
+    });
+
+    // Nazgrim's Grog pings the nearby companion around its destination.
+    // Target 120 has no reference point in this core. Use the destination
+    // search with the creature filter from the world database.
+    ApplySpellFix({ 106243 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_2))->TargetB = SpellImplicitTargetInfo(TARGET_UNIT_DEST_AREA_ENTRY);
+    });
+
     // Dawn's Blossom phases the greeters out on turn-in. Both personal
     // summons have a zero-yard search range and belong at the meeting point.
     ApplySpellFix({ 124222, 124276 }, [](SpellInfo* spellInfo)
