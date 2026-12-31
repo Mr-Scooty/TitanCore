@@ -1,0 +1,94 @@
+/*
+ * Copyright (C) 2008-2019 TrinityCore <http://www.trinitycore.org/>
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+
+#ifndef JADE_FOREST_H
+#define JADE_FOREST_H
+
+#include "ChatTextBuilder.h"
+#include "Creature.h"
+#include "DB2Stores.h"
+#include "GridNotifiers.h"
+#include "GridNotifiersImpl.h"
+#include "ObjectAccessor.h"
+#include "Player.h"
+#include <functional>
+#include "QuestDef.h"
+
+namespace JadeForest
+{
+    inline bool Needs(Player const* player, uint32 quest)
+    {
+        return player && player->GetQuestStatus(quest) == QUEST_STATUS_INCOMPLETE;
+    }
+
+    // The player's own event queue is cleared on logout. Resolve actors by
+    // GUID when the event runs, as quest rewards can change their phase.
+    class StoryEvent : public BasicEvent
+    {
+    public:
+        StoryEvent(Player* player, std::function<void(Player*)> action)
+            : _player(player), _action(std::move(action)) { }
+
+        bool Execute(uint64 /*time*/, uint32 /*diff*/) override
+        {
+            if (_player->IsInWorld() && _player->GetMapId() == 870 && !_player->IsBeingTeleported())
+                _action(_player);
+            return true;
+        }
+
+    private:
+        Player* _player;
+        std::function<void(Player*)> _action;
+    };
+
+    inline void After(Player* player, uint32 delay, std::function<void(Player*)> action)
+    {
+        player->m_Events.AddEvent(new StoryEvent(player, std::move(action)), player->m_Events.CalculateTime(delay));
+    }
+
+    // Keep story dialogue and its voice-over local to the participant.
+    inline void Talk(Player* player, Creature* speaker, uint32 textId)
+    {
+        if (!speaker || !player)
+            return;
+
+        if (BroadcastTextEntry const* text = sBroadcastTextStore.LookupEntry(textId))
+        {
+            Trinity::BroadcastTextBuilder builder(speaker, CHAT_MSG_MONSTER_SAY, textId, speaker->getGender(), player);
+            Trinity::LocalizedPacketDo<Trinity::BroadcastTextBuilder> send(builder);
+            send(player);
+
+            uint32 sound = text->SoundEntriesID[speaker->getGender() == GENDER_FEMALE ? 1 : 0];
+            if (sound)
+                speaker->PlayDirectSound(sound, player);
+        }
+    }
+
+    inline void Line(Player* player, Creature* speaker, uint32 text, uint32 delay = 0)
+    {
+        if (speaker)
+            After(player, delay, [guid = speaker->GetGUID(), text](Player* listener)
+            {
+                if (Creature* actor = ObjectAccessor::GetCreature(*listener, guid))
+                    if (actor->IsWithinDistInMap(listener, 85.0f))
+                        Talk(listener, actor, text);
+            });
+    }
+}
+
+#endif
