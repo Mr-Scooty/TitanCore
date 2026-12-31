@@ -17,7 +17,9 @@
 
 
 #include "ScriptMgr.h"
+#include "ConditionMgr.h"
 #include "Creature.h"
+#include "DB2Stores.h"
 #include "GossipDef.h"
 #include "ObjectMgr.h"
 #include "Player.h"
@@ -25,11 +27,17 @@
 #include "SceneMgr.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
+#include "SpellScript.h"
+#include "WorldSession.h"
 
 namespace
 {
     enum Quests
     {
+        QUEST_ASSIGNMENTS_ALLIANCE  = 49864,
+        QUEST_CATACLYSM_ALLIANCE    = 49865,
+        QUEST_ASSIGNMENTS_HORDE     = 49846,
+        QUEST_CATACLYSM_HORDE       = 49851,
         QUEST_KINGS_COMMAND         = 29547,
         QUEST_HEROS_CALL_JADE       = 49556,
         QUEST_TO_PANDARIA_ALLIANCE  = 49866,
@@ -46,6 +54,14 @@ namespace
     enum Intro
     {
         MAP_PANDARIA                = 870,
+        JOURNAL_PANDARIA_HORDE      = 100,
+        JOURNAL_PANDARIA_ALLIANCE   = 224,
+        CONDITION_JOURNAL_HORDE     = 33727,
+        CONDITION_JOURNAL_ALLIANCE  = 34411,
+        CHOICE_ASSIGNMENTS_HORDE    = 354,
+        CHOICE_ASSIGNMENTS_ALLIANCE = 356,
+        SPELL_WARS_ON_TWO_FRONTS    = 259081,
+        CREDIT_SELECT_ASSIGNMENT    = 131032,
         ZONE_STORMWIND              = 1519,
         ZONE_ORGRIMMAR              = 1637,
         NPC_ROGERS                  = 66292,
@@ -59,9 +75,21 @@ namespace
         PACKAGE_HELLSCREAMS_FIST    = 228
     };
 
+    bool HasAssignment(Player const* player)
+    {
+        uint32 id = player->GetTeam() == ALLIANCE ? QUEST_ASSIGNMENTS_ALLIANCE : QUEST_ASSIGNMENTS_HORDE;
+        QuestStatus status = player->GetQuestStatus(id);
+        return status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE;
+    }
+
     void OfferSummons(Player* player, uint32 zone)
     {
-        if (player->getLevel() < 80 || player->getLevel() >= 90)
+        if (player->getLevel() < 80 || player->getLevel() >= 90 || HasAssignment(player))
+            return;
+
+        // Respect the player's other destination while reporting to the Earthen Ring.
+        QuestStatus status = player->GetQuestStatus(player->GetTeam() == ALLIANCE ? QUEST_CATACLYSM_ALLIANCE : QUEST_CATACLYSM_HORDE);
+        if (status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE)
             return;
 
         uint32 questId;
@@ -139,13 +167,75 @@ public:
 
     void OnLevelChanged(Player* player, uint8 oldLevel) override
     {
-        if (oldLevel < 80 && player->IsInWorld())
+        if (oldLevel >= 80 || !player->IsInWorld())
+            return;
+
+        if (player->getLevel() == 80)
+            player->CastSpell(player, SPELL_WARS_ON_TWO_FRONTS, true);
+        else
             OfferSummons(player, player->GetZoneId());
+    }
+
+    void OnAdventureJournalOpenQuest(Player* player, uint32 journalId) override
+    {
+        // These are the Pandaria entries and player conditions in build 26972.
+        bool alliance = player->GetTeam() == ALLIANCE;
+        if (journalId != (alliance ? JOURNAL_PANDARIA_ALLIANCE : JOURNAL_PANDARIA_HORDE) || HasAssignment(player))
+            return;
+
+        PlayerConditionEntry const* condition = sPlayerConditionStore.LookupEntry(alliance ? CONDITION_JOURNAL_ALLIANCE : CONDITION_JOURNAL_HORDE);
+        if (!condition || !ConditionMgr::IsPlayerMeetingCondition(player, condition))
+            return;
+
+        if (Quest const* quest = sObjectMgr->GetQuestTemplate(alliance ? QUEST_KINGS_COMMAND : QUEST_ART_OF_WAR))
+            if (player->CanTakeQuest(quest, true) && player->CanAddQuest(quest, true))
+                player->GetSession()->SendSelfQuestOffer(quest);
+    }
+
+    void OnPlayerChoiceResponse(Player* player, uint32 choiceId, uint32 responseId) override
+    {
+        bool alliance = player->GetTeam() == ALLIANCE;
+        if (choiceId != (alliance ? CHOICE_ASSIGNMENTS_ALLIANCE : CHOICE_ASSIGNMENTS_HORDE))
+            return;
+
+        if (responseId != (alliance ? QUEST_TO_PANDARIA_ALLIANCE : QUEST_TO_PANDARIA_HORDE) &&
+            responseId != (alliance ? QUEST_CATACLYSM_ALLIANCE : QUEST_CATACLYSM_HORDE))
+            return;
+
+        Quest const* quest = sObjectMgr->GetQuestTemplate(alliance ? QUEST_ASSIGNMENTS_ALLIANCE : QUEST_ASSIGNMENTS_HORDE);
+        Quest const* next = sObjectMgr->GetQuestTemplate(responseId);
+        if (!quest || !next || !HasAssignment(player) || !player->HasItemCount(quest->GetSrcItemId(), 1) || !player->CanTakeQuest(next, true))
+            return;
+
+        if (player->GetQuestStatus(quest->GetQuestId()) == QUEST_STATUS_INCOMPLETE)
+            player->KilledMonsterCredit(CREDIT_SELECT_ASSIGNMENT);
+
+        if (player->CanRewardQuest(quest, 0, true))
+            player->RewardQuest(quest, 0, player, false);
     }
 
     void OnMapChanged(Player* player) override
     {
         PlayArrival(player);
+    }
+};
+
+// Each Special Duty Assignment reward has two quest-start effects. The
+// response IDs in playerchoice_response are the selected destination quests.
+class spell_pandaria_assignment : public SpellScript
+{
+    PrepareSpellScript(spell_pandaria_assignment);
+
+    void Choose(SpellEffIndex effect)
+    {
+        Player* player = GetHitPlayer();
+        if (!player || player->PlayerTalkClass->GetInteractionData().PlayerChoiceResponseId != uint32(GetEffectInfo()->MiscValue))
+            PreventHitDefaultEffect(effect);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_pandaria_assignment::Choose, EFFECT_ALL, SPELL_EFFECT_QUEST_START);
     }
 };
 
@@ -264,6 +354,7 @@ public:
 void AddSC_pandaria_intro()
 {
     new player_pandaria_intro();
+    RegisterSpellScript(spell_pandaria_assignment);
     new at_pandaria_war_council();
     RegisterCreatureAI(npc_pandaria_war_council);
     new npc_pandaria_departure();
