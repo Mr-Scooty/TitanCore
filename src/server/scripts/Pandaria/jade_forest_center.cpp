@@ -52,6 +52,19 @@ namespace
     Position const Teacher = { -630.465f, -2366.95f, 22.9746f, 0.90f };
     Position const Gong = { -626.964f, -2361.55f, 22.8657f, 3.89f };
 
+    // Climb the slope from the table, then pass between the pillars and
+    // the row of candles. A straight line cuts across the meditation seat.
+    Position const ToPagoda[] =
+    {
+        { -565.94f, -2302.01f, 18.47f, 3.75f }, { -585.00f, -2321.00f, 18.46f },
+        { -592.00f, -2327.80f, 18.46f }, { -597.00f, -2332.80f, 19.48f },
+        { -604.00f, -2339.80f, 22.10f }, { -607.00f, -2342.80f, 22.87f },
+        { -618.50f, -2354.25f, 22.87f }, { -621.15f, -2355.56f, 22.87f },
+        { -624.50f, -2355.70f, 22.87f }, { -626.18f, -2356.75f, 22.87f },
+        { -626.45f, -2359.80f, 22.87f }, { -627.92f, -2362.86f, 22.87f },
+        Teacher
+    };
+
     struct Distraction
     {
         uint32 Time;
@@ -63,11 +76,11 @@ namespace
 
     Distraction const Lesson[] =
     {
-        {  8000, { -625.5f, -2360.2f, 22.87f, 0.78f }, SPELL_STRIKE,     22, 64128 },
-        { 13300, { -622.8f, -2360.4f, 22.87f, 2.26f }, SPELL_STRIKE,     22, 0     },
-        { 19400, { -622.5f, -2357.6f, 22.87f, 3.83f }, SPELL_FRYING_PAN, 32, 64129 },
-        { 26400, { -625.6f, -2357.4f, 22.87f, 5.52f }, SPELL_STRIKE,     22, 0     },
-        { 36300, { -628.4f, -2362.9f, 22.87f, 0.74f }, SPELL_RING_GONG,  42, 64131 }
+        {  8000, { -625.60f, -2360.65f, 22.87f, 0.86f }, SPELL_STRIKE,     22, 64128 },
+        { 13300, { -621.26f, -2361.05f, 22.87f, 2.48f }, SPELL_STRIKE,     22, 0     },
+        { 19400, { -621.12f, -2356.72f, 22.87f, 3.77f }, SPELL_FRYING_PAN, 32, 64129 },
+        { 26400, { -626.00f, -2355.94f, 22.87f, 5.30f }, SPELL_STRIKE,     22, 0     },
+        { 36300, { -628.40f, -2362.90f, 22.87f, 0.74f }, SPELL_RING_GONG,  42, 64131 }
     };
 
     void ClearLesson(Player* player)
@@ -108,13 +121,13 @@ public:
         }
 
         if (status == QUEST_STATUS_INCOMPLETE)
-            if (Creature* guide = Actor(player, NPC_WALKING_CHO, { -565.94f, -2302.01f, 18.47f, 3.75f }, 180000))
+            if (Creature* guide = Actor(player, NPC_WALKING_CHO, ToPagoda[0], 180000))
             {
                 Line(player, guide, 64697, 200);
                 Perform(player, guide, 2100, [](Player*, Creature* cho)
                 {
                     cho->SetWalk(false);
-                    cho->GetMotionMaster()->MovePoint(1, Teacher);
+                    cho->GetMotionMaster()->MoveSmoothPath(1, ToPagoda, std::size(ToPagoda));
                 });
                 Line(player, guide, 64699, 16300);
                 Line(player, guide, 64702, 25700);
@@ -219,7 +232,7 @@ struct npc_jade_meditation : public PassiveAI
             if (!_moving && _elapsed + 4200 >= action.Time)
             {
                 _moving = true;
-                cho->GetMotionMaster()->MovePoint(_step + 1, action.Approach);
+                cho->GetMotionMaster()->MovePoint(_step + 1, action.Approach, false);
                 if (action.Spell == SPELL_RING_GONG)
                 {
                     Actor(player, NPC_GONG, Gong, 8200);
