@@ -30,6 +30,7 @@
 #include "Position.h"
 #include "SharedDefines.h"
 #include "UpdateFields.h"
+#include <limits>
 #include <list>
 #include <unordered_map>
 
@@ -355,10 +356,12 @@ class GridObject
 };
 
 template <class T_VALUES, class T_FLAGS, class FLAG_TYPE, uint8 ARRAY_SIZE>
-class FlaggedValuesArray32
+class FlaggedValuesArray
 {
+    static_assert(ARRAY_SIZE <= std::numeric_limits<T_FLAGS>::digits, "Flag storage must cover every array index");
+
     public:
-        FlaggedValuesArray32()
+        FlaggedValuesArray()
         {
             for (uint32 i = 0; i < ARRAY_SIZE; ++i)
                 m_values[i] = T_VALUES(0);
@@ -366,9 +369,9 @@ class FlaggedValuesArray32
         }
 
         T_FLAGS  GetFlags() const { return m_flags; }
-        bool     HasFlag(FLAG_TYPE flag) const { return m_flags & (1 << flag); }
-        void     AddFlag(FLAG_TYPE flag) { m_flags |= (1 << flag); }
-        void     DelFlag(FLAG_TYPE flag) { m_flags &= ~(1 << flag); }
+        bool     HasFlag(FLAG_TYPE flag) const { return m_flags & (T_FLAGS(1) << flag); }
+        void     AddFlag(FLAG_TYPE flag) { m_flags |= (T_FLAGS(1) << flag); }
+        void     DelFlag(FLAG_TYPE flag) { m_flags &= ~(T_FLAGS(1) << flag); }
 
         T_VALUES GetValue(FLAG_TYPE flag) const { return m_values[flag]; }
         void     SetValue(FLAG_TYPE flag, T_VALUES value) { m_values[flag] = value; }
@@ -484,14 +487,14 @@ class TC_GAME_API WorldObject : public Object, public WorldLocation
         float GetSightRange(WorldObject const* target = NULL) const;
         bool CanSeeOrDetect(WorldObject const* obj, bool ignoreStealth = false, bool distanceCheck = false, bool checkAlert = false) const;
 
-        FlaggedValuesArray32<int32, uint32, StealthType, TOTAL_STEALTH_TYPES> m_stealth;
-        FlaggedValuesArray32<int32, uint32, StealthType, TOTAL_STEALTH_TYPES> m_stealthDetect;
+        FlaggedValuesArray<int32, uint32, StealthType, TOTAL_STEALTH_TYPES> m_stealth;
+        FlaggedValuesArray<int32, uint32, StealthType, TOTAL_STEALTH_TYPES> m_stealthDetect;
 
-        FlaggedValuesArray32<int32, uint32, InvisibilityType, TOTAL_INVISIBILITY_TYPES> m_invisibility;
-        FlaggedValuesArray32<int32, uint32, InvisibilityType, TOTAL_INVISIBILITY_TYPES> m_invisibilityDetect;
+        FlaggedValuesArray<int32, uint64, InvisibilityType, TOTAL_INVISIBILITY_TYPES> m_invisibility;
+        FlaggedValuesArray<int32, uint64, InvisibilityType, TOTAL_INVISIBILITY_TYPES> m_invisibilityDetect;
 
-        FlaggedValuesArray32<int32, uint32, ServerSideVisibilityType, TOTAL_SERVERSIDE_VISIBILITY_TYPES> m_serverSideVisibility;
-        FlaggedValuesArray32<int32, uint32, ServerSideVisibilityType, TOTAL_SERVERSIDE_VISIBILITY_TYPES> m_serverSideVisibilityDetect;
+        FlaggedValuesArray<int32, uint32, ServerSideVisibilityType, TOTAL_SERVERSIDE_VISIBILITY_TYPES> m_serverSideVisibility;
+        FlaggedValuesArray<int32, uint32, ServerSideVisibilityType, TOTAL_SERVERSIDE_VISIBILITY_TYPES> m_serverSideVisibilityDetect;
 
         virtual void SetMap(Map* map);
         virtual void ResetMap();
