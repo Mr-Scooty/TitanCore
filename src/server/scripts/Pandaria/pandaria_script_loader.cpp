@@ -16,8 +16,10 @@
  */
 
 void AddSC_the_wandering_isle();
+void AddSC_pandaria_intro();
 
 void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
+    AddSC_pandaria_intro();
 }
