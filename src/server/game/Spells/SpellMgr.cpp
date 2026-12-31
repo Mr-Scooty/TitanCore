@@ -3599,6 +3599,14 @@ void SpellMgr::LoadSpellInfoCorrections()
         spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(7); // 10 yards
     });
 
+    // Dawn's Blossom phases the greeters out on turn-in. Both personal
+    // summons have a zero-yard search range and belong at the meeting point.
+    ApplySpellFix({ 124222, 124276 }, [](SpellInfo* spellInfo)
+    {
+        const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->TargetA = SpellImplicitTargetInfo(TARGET_DEST_DB);
+        spellInfo->DurationEntry = sSpellDurationStore.LookupEntry(4); // 2 minutes
+    });
+
     ApplySpellFix({ 120753 }, [](SpellInfo* spellInfo) // Find Garrosh from any point in the hold after a relog
     {
         spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(135); // 100 yards
