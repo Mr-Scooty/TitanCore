@@ -17,6 +17,7 @@
 
 
 #include "ScriptMgr.h"
+#include "ConditionMgr.h"
 #include "jade_forest.h"
 #include "MotionMaster.h"
 #include "PhasingHandler.h"
@@ -24,6 +25,7 @@
 #include "ScriptedCreature.h"
 #include "SpellScript.h"
 #include "TemporarySummon.h"
+#include "Vehicle.h"
 
 using namespace JadeForest;
 
@@ -54,6 +56,8 @@ namespace
         NPC_HOLD_SECOND          = 66555,
         NPC_HOLD_THIRD           = 66556,
         NPC_DOREN                = 66283,
+        NPC_DOREN_FLEEING        = 66796,
+        NPC_DOREN_GYROCOPTER     = 66798,
         NPC_NAZGRIM              = 66190,
         NPC_NAZGRIM_ROOF         = 66656,
         NPC_TARAN_ZHU_ROOF       = 66657,
@@ -69,7 +73,101 @@ namespace
         PACKAGE_CRASH            = 251,
         PACKAGE_CONSEQUENCES     = 254
     };
+
+    // The client scene has Nazgrim and the attack flight, but no Doren.
+    // Keep the jump and the pilot personal so other parties can start their own escape.
+    void EscapeThunderHold(Player* player)
+    {
+        Creature* doren = Actor(player, NPC_DOREN_FLEEING, { 3158.06f, -894.28f, 324.695f, 4.676f }, 14000);
+        if (!doren)
+            return;
+
+        Creature* gyro = Actor(player, NPC_DOREN_GYROCOPTER, { 3155.18f, -884.69f, 328.60f, 1.9f }, 14000, 2458);
+        JadeForest::Talk(player, doren, 67885, CHAT_MSG_MONSTER_YELL);
+        if (!gyro)
+            return;
+
+        gyro->SetCanFly(true);
+        gyro->SetDisableGravity(true);
+        gyro->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+        Perform(player, doren, 2200, [landing = gyro->GetPosition()](Player*, Creature* captain)
+        {
+            captain->GetMotionMaster()->MoveJump(landing, 11.0f, 11.0f);
+        });
+        Perform(player, doren, 3300, [guid = gyro->GetGUID()](Player*, Creature* captain)
+        {
+            if (Creature* aircraft = ObjectAccessor::GetCreature(*captain, guid))
+                captain->EnterVehicle(aircraft, 0);
+        });
+        Perform(player, gyro, 3800, [](Player*, Creature* aircraft)
+        {
+            Position const path[] =
+            {
+                aircraft->GetPosition(), { 3146.0f, -850.0f, 342.0f }, { 3105.0f, -795.0f, 360.0f },
+                { 3022.0f, -769.0f, 371.0f }, { 2914.14f, -804.09f, 380.0f }
+            };
+            aircraft->SetSpeedRate(MOVE_FLIGHT, 4.5f);
+            aircraft->SetSpeedRate(MOVE_RUN, 4.5f);
+            aircraft->GetMotionMaster()->MoveSmoothPath(1, path, std::size(path), false, true);
+        });
+    }
 }
+
+// Each scene supplies its own actors. The 7.3.5 client can leave a matching
+// world NPC hidden at the end if it remained in sight throughout playback.
+class condition_jade_beachhead : public ConditionScript
+{
+public:
+    condition_jade_beachhead() : ConditionScript("condition_jade_beachhead") { }
+
+    bool OnConditionCheck(Condition const* condition, ConditionSourceInfo& info) override
+    {
+        Player* player = info.mConditionTargets[0]->ToPlayer();
+        if (!player)
+            return false;
+
+        switch (condition->SourceGroup)
+        {
+            case 827: // Rell, Garrosh'ar Point
+                return !player->GetSceneMgr().GetActiveSceneCount(PACKAGE_NAVAL_FINALE);
+            case 833: // Doren and Dubs, Thunder Hold
+                return !player->GetSceneMgr().GetActiveSceneCount(PACKAGE_CRASH);
+            case 834: // Nazgrim
+            case 974: // Taran Zhu and the Kor'kron
+                return !player->GetSceneMgr().GetActiveSceneCount(PACKAGE_CONSEQUENCES);
+            default:
+                return true;
+        }
+    }
+};
+
+struct npc_jade_dubs : public ScriptedAI
+{
+    explicit npc_jade_dubs(Creature* creature) : ScriptedAI(creature) { }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        Player* player = who->ToPlayer();
+        if (Needs(player, QUEST_FINAL_BLOW) && me->IsWithinDistInMap(player, 16.0f) &&
+            player->GetReqKillOrCastCurrentCount(QUEST_FINAL_BLOW, NPC_HOLD_THIRD) && _greeted.insert(player->GetGUID()).second)
+            JadeForest::Talk(player, me, 68290);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_timer <= diff)
+        {
+            _greeted.clear();
+            _timer = 60000;
+        }
+        else
+            _timer -= diff;
+    }
+
+private:
+    uint32 _timer = 60000;
+    GuidSet _greeted;
+};
 
 // The flares have TARGET_UNIT_NEARBY_ENTRY. Spell conditions select the
 // right type at client spell range. Barricades change phase for one player,
@@ -148,10 +246,7 @@ struct npc_jade_beachhead : public ScriptedAI
             case NPC_DOREN:
                 if (Needs(player, QUEST_FINAL_BLOW) && player->GetReqKillOrCastCurrentCount(QUEST_FINAL_BLOW, NPC_HOLD_THIRD) &&
                     !player->GetSceneMgr().GetActiveSceneCount(PACKAGE_CRASH))
-                {
-                    JadeForest::Talk(player, me, 67885);
                     player->GetSceneMgr().PlayScene(SCENE_CRASH);
-                }
                 break;
             case NPC_SUNKE_KHANG:
                 if (Needs(player, QUEST_ENVOY))
@@ -170,6 +265,16 @@ class scene_jade_beachhead : public SceneScript
 public:
     scene_jade_beachhead() : SceneScript("scene_jade_beachhead") { }
 
+    void OnSceneStart(Player* player, uint32 /*instanceId*/, SceneTemplate const* scene) override
+    {
+        if (player->GetMapId() != 870)
+            return;
+
+        PhasingHandler::OnConditionChange(player);
+        if (scene->ScenePackageId == PACKAGE_CRASH)
+            EscapeThunderHold(player);
+    }
+
     void OnSceneComplete(Player* player, uint32 /*sceneId*/, SceneTemplate const* scene) override
     {
         if (player->GetMapId() != 870)
@@ -178,11 +283,11 @@ public:
         switch (scene->ScenePackageId)
         {
             case PACKAGE_CRASH:
-                if (Needs(player, QUEST_FINAL_BLOW) && player->GetReqKillOrCastCurrentCount(QUEST_FINAL_BLOW, NPC_HOLD_THIRD))
-                    player->KilledMonsterCredit(NPC_DOREN);
+                FinishCrash(player, false);
                 break;
             case PACKAGE_CONSEQUENCES:
             {
+                PhasingHandler::OnConditionChange(player);
                 // The revised second scene ends with Nazgrim's question.
                 Creature* zhu = player->FindNearestCreature(NPC_TARAN_ZHU_ROOF, 35.0f);
                 Line(player, zhu, 67875, 800);
@@ -192,6 +297,7 @@ public:
             }
             case PACKAGE_NAVAL_FINALE:
             {
+                PhasingHandler::OnConditionChange(player);
                 Creature* rell = player->FindNearestCreature(NPC_RELL, 30.0f);
                 if (!rell || !player->GetQuestRewardStatus(QUEST_RIGHT_TOOL))
                     return;
@@ -219,11 +325,33 @@ public:
         }
     }
 
-    void OnSceneCancel(Player* player, uint32 instanceId, SceneTemplate const* scene) override
+    void OnSceneCancel(Player* player, uint32 /*instanceId*/, SceneTemplate const* scene) override
     {
+        if (player->GetMapId() != 870)
+            return;
+
         // The crash precedes the turn-in. Skipping it still advances the encounter.
         if (scene->ScenePackageId == PACKAGE_CRASH)
-            OnSceneComplete(player, instanceId, scene);
+            FinishCrash(player, true);
+        else
+            PhasingHandler::OnConditionChange(player);
+    }
+
+private:
+    static void FinishCrash(Player* player, bool skipped)
+    {
+        if (TempSummon* captain = FindCompanion(player, NPC_DOREN_FLEEING))
+            captain->DespawnOrUnsummon();
+        if (TempSummon* gyro = FindCompanion(player, NPC_DOREN_GYROCOPTER))
+            gyro->DespawnOrUnsummon();
+
+        if (Needs(player, QUEST_FINAL_BLOW) && player->GetReqKillOrCastCurrentCount(QUEST_FINAL_BLOW, NPC_HOLD_THIRD))
+            player->KilledMonsterCredit(NPC_DOREN);
+        PhasingHandler::OnConditionChange(player);
+
+        // Package 251 ends with the explosion. The quest giver reacts to the wreck.
+        if (!skipped && player->GetQuestStatus(QUEST_FINAL_BLOW) == QUEST_STATUS_COMPLETE)
+            JadeForest::Talk(player, player->FindNearestCreature(NPC_NAZGRIM_ROOF, 35.0f), 67871, CHAT_MSG_MONSTER_YELL);
     }
 };
 
@@ -244,6 +372,8 @@ void AddSC_jade_forest_beachhead()
 {
     RegisterSpellScript(spell_jade_signal_flare);
     RegisterCreatureAI(npc_jade_beachhead);
+    RegisterCreatureAI(npc_jade_dubs);
+    new condition_jade_beachhead();
     new scene_jade_beachhead();
     new player_jade_beachhead();
 }

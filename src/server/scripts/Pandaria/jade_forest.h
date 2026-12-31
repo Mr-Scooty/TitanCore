@@ -99,14 +99,14 @@ namespace JadeForest
     }
 
     // Keep story dialogue and its voice-over local to the participant.
-    inline void Talk(Player* player, Creature* speaker, uint32 textId)
+    inline void Talk(Player* player, Creature* speaker, uint32 textId, ChatMsg type = CHAT_MSG_MONSTER_SAY)
     {
         if (!speaker || !player)
             return;
 
         if (BroadcastTextEntry const* text = sBroadcastTextStore.LookupEntry(textId))
         {
-            Trinity::BroadcastTextBuilder builder(speaker, CHAT_MSG_MONSTER_SAY, textId, speaker->getGender(), player);
+            Trinity::BroadcastTextBuilder builder(speaker, type, textId, speaker->getGender(), player);
             Trinity::LocalizedPacketDo<Trinity::BroadcastTextBuilder> send(builder);
             send(player);
 

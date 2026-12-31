@@ -205,6 +205,33 @@ FROM layers l LEFT JOIN conditions c
  AND c.ConditionTypeOrReference = 47 AND c.ConditionValue1 = 31769 AND c.ConditionValue2 = 66 AND c.NegativeCondition = 1
 WHERE c.SourceEntry IS NULL;
 
+-- Static NPCs must give way to the client actors at both beachheads.
+WITH roof (phase_id, gates) AS
+(
+    SELECT 827, 3
+    UNION ALL SELECT 833, 1
+    UNION ALL SELECT 834, 4
+    UNION ALL SELECT 974, 3
+)
+SELECT 'Missing beachhead scene conditions' AS problem, r.phase_id
+FROM roof r LEFT JOIN conditions c
+  ON c.SourceTypeOrReferenceId = 26 AND c.SourceGroup = r.phase_id AND c.SourceEntry = 5785
+ AND c.ScriptName = 'condition_jade_beachhead' AND c.ConditionTypeOrReference = 6
+ AND c.ConditionValue1 = IF(r.phase_id = 827, 469, 67)
+GROUP BY r.phase_id, r.gates
+HAVING COUNT(DISTINCT c.ElseGroup) <> r.gates;
+
+WITH roof (guid, entry, phase_id) AS
+(
+    SELECT 465459, 66283, 833
+    UNION ALL SELECT 465460, 66656, 834
+    UNION ALL SELECT 465461, 66657, 974
+    UNION ALL SELECT 468100, 64868, 833
+)
+SELECT 'Missing or misplaced rooftop NPC' AS problem, r.entry
+FROM roof r LEFT JOIN creature c ON c.guid = r.guid AND c.id = r.entry
+WHERE c.guid IS NULL OR c.PhaseId <> r.phase_id OR c.map <> 870 OR (r.entry = 64868 AND c.ScriptName <> 'npc_jade_dubs');
+
 -- Package IDs in the 7.3.5 client.
 WITH scenes (id, flags, package_id, script) AS
 (
