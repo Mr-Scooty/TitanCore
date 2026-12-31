@@ -12,15 +12,15 @@ WITH route (id, faction, starter, ender, prev_id, next_id, exclusive_group, foll
     UNION ALL SELECT 49866, 'A', 0, 55789, 0, 29548, 29547, 29548, 0, 0, '0:55567:1:0', '' -- To Pandaria!
     UNION ALL SELECT 29548, 'A', 55789, 66292, 0, 0, 0, 31732, 0, 0, '0:66292:1:0', '' -- The Mission
     UNION ALL SELECT 31732, 'A', 66292, 66292, 29548, 0, 0, 31733, 0, 0, '0:66398:60:0,0:66397:8:0,0:66400:1:0,0:66401:1:0', '' -- Unleash Hell
-    UNION ALL SELECT 31733, 'A', 66292, 54616, 31732, 0, 0, 0, 0, 81040, '0:67061:1:0', '' -- Touching Ground
-    UNION ALL SELECT 30069, 'A', 54616, 54617, 31733, 0, -30069, 0, 0, 119486, '0:66290:4:0,0:66282:6:0', '' -- No Plan Survives Contact with the Enemy
+    UNION ALL SELECT 31733, 'A', 66292, 54616, 31732, 0, 0, 0, 0, 0, '0:67061:1:0', '' -- Touching Ground
+    UNION ALL SELECT 30069, 'A', 54616, 54617, 31733, 0, -30069, 0, 0, 0, '0:66290:4:0,0:66282:6:0', '' -- No Plan Survives Contact with the Enemy
     UNION ALL SELECT 31734, 'A', 54616, 54617, 31733, 0, -30069, 0, 89612, 0, '0:66339:5:0', '' -- Welcome Wagons
     UNION ALL SELECT 31735, 'A', 54617, 54617, 30069, 0, 0, 0, 89624, 131014, '0:66383:1:0,0:66384:1:0,0:66396:1:1', '' -- The Right Tool For The Job
     UNION ALL SELECT 31736, 'A', 54617, 65910, 31735, 0, -31736, 0, 0, 130866, '0:65910:1:0', '' -- Envoy of the Alliance
     UNION ALL SELECT 31737, 'A', 54617, 66296, 31735, 0, -31736, 0, 0, 130815, '0:66423:10:0,0:66424:5:0', '' -- The Cost of War
     UNION ALL SELECT 31738, 'A', 65910, 65910, 31736, 0, -31738, 0, 0, 0, '0:59979:12:0', '' -- Pillaging Peons
-    UNION ALL SELECT 29552, 'A', 54614, 54614, 31736, 0, -31738, 0, 0, 130915, '0:54929:6:0', '' -- Critical Condition
-    UNION ALL SELECT 31739, 'A', 64596, 66199, 31736, 0, 0, 31740, 0, 130241, '0:64354:6:0', '' -- Priorities!
+    UNION ALL SELECT 29552, 'A', 54614, 54614, 31736, 0, -31738, 0, 0, 0, '0:54929:6:0', '' -- Critical Condition
+    UNION ALL SELECT 31739, 'A', 64596, 66199, 31736, 0, 0, 31740, 0, 0, '0:64354:6:0', '' -- Priorities!
     UNION ALL SELECT 31740, 'A', 66199, 65910, 31739, 0, -31738, 0, 0, 0, '0:66213:1:1', '' -- Koukou's Rampage
     UNION ALL SELECT 31742, 'A', 54617, 54616, 31738, 0, -31741, 0, 0, 0, '0:66274:1:1,0:66275:1:1', '' -- Fractured Forces
     UNION ALL SELECT 31743, 'A', 54617, 54616, 31738, 0, -31741, 0, 89602, 0, '0:66303:1:0,0:66304:1:0,0:66302:1:0,0:66301:1:0', '' -- Smoke Before Fire
@@ -29,35 +29,35 @@ WITH route (id, faction, starter, ender, prev_id, next_id, exclusive_group, foll
     UNION ALL SELECT 30070, 'A', 54616, 54617, 31741, 0, 0, 31745, 0, 0, '0:66276:1:0', '' -- The Fall of Ga'trul
     UNION ALL SELECT 31745, 'A', 54617, 66292, 30070, 0, 0, 0, 0, 130891, '0:67070:1:0', '' -- Onward and Inward
     -- Spirits of the Water
-    UNION ALL SELECT 29555, 'A', 66292, 54615, 31745, 0, -29555, 29553, 0, 114032, '0:55161:3:0,0:55168:1:12,0:55155:1:12,1:89603:1:1,0:55167:1:12', 'quest_jade_vanguard' -- The White Pawn
+    UNION ALL SELECT 29555, 'A', 66292, 54615, 31745, 0, -29555, 29553, 0, 0, '0:55161:3:0,0:55168:1:12,0:55155:1:12,1:89603:1:1,0:55167:1:12', 'quest_jade_vanguard' -- The White Pawn
     UNION ALL SELECT 29556, 'A', 66292, 54615, 31745, 0, -29555, 0, 0, 0, '0:66153:14:0', 'quest_jade_vanguard' -- Hozen Aren't Your Friends, Hozen Are Your Enemies
-    UNION ALL SELECT 29553, 'A', 54615, 59022, 29555, 0, 0, 0, 0, 103632, '', 'quest_jade_vanguard' -- The Missing Admiral
+    UNION ALL SELECT 29553, 'A', 54615, 59022, 29555, 0, 0, 0, 0, 0, '', 'quest_jade_vanguard' -- The Missing Admiral
     UNION ALL SELECT 29558, 'A', 55196, 55196, 29553, 0, -29558, 29759, 0, 0, '0:55193:12:0', '' -- The Path of War
     UNION ALL SELECT 29559, 'A', 55196, 55196, 29553, 0, -29558, 29759, 0, 0, '0:55201:6:0', '' -- Freeing Our Brothers
     UNION ALL SELECT 29560, 'A', 55196, 55196, 29553, 0, -29558, 29759, 0, 0, '1:74033:8:0', '' -- Ancient Power
-    UNION ALL SELECT 29759, 'A', 55196, 55196, 29558, 0, 0, 29562, 0, 81040, '1:79753:1:1', '' -- Kung Din
+    UNION ALL SELECT 29759, 'A', 55196, 55196, 29558, 0, 0, 29562, 0, 0, '1:79753:1:1', '' -- Kung Din
     UNION ALL SELECT 29562, 'A', 55196, 56222, 29759, 0, 0, 0, 0, 113087, '0:55195:10:0', 'quest_jade_jailbreak' -- Jailbreak
     -- Pearlfin Village and the SI:7 reports
-    UNION ALL SELECT 29883, 'A', 66949, 66949, 29562, 0, -29883, 0, 0, 113342, '0:59058:1:0,0:56693:1:0,0:56690:1:0,0:54960:1:0', 'quest_jade_pearlfin' -- The Pearlfin Situation
-    UNION ALL SELECT 29885, 'A', 66949, 66949, 29562, 0, -29883, 0, 0, 113342, '1:73368:6:0', 'quest_jade_pearlfin' -- Road Rations
+    UNION ALL SELECT 29883, 'A', 66949, 66949, 29562, 0, -29883, 0, 0, 0, '0:59058:1:0,0:56693:1:0,0:56690:1:0,0:54960:1:0', 'quest_jade_pearlfin' -- The Pearlfin Situation
+    UNION ALL SELECT 29885, 'A', 66949, 66949, 29562, 0, -29883, 0, 0, 0, '1:73368:6:0', 'quest_jade_pearlfin' -- Road Rations
     UNION ALL SELECT 29762, 'A', 56222, 56222, 29883, 0, -29762, 0, 0, 0, '1:79811:8:0', '' -- Family Heirlooms
-    UNION ALL SELECT 29887, 'A', 59058, 59058, 29883, 0, -29762, 0, 0, 103634, '1:79807:1:0,1:79808:1:0,1:79809:1:0,1:79810:1:0', 'quest_jade_pearlfin' -- The Elder's Instruments
-    UNION ALL SELECT 29894, 'A', 59058, 56222, 29762, 0, 0, 0, 0, 81040, '0:56398:1:0,0:54894:1:0', 'quest_jade_pearlfin' -- Spirits of the Water
+    UNION ALL SELECT 29887, 'A', 59058, 59058, 29883, 0, -29762, 0, 0, 0, '1:79807:1:0,1:79808:1:0,1:79809:1:0,1:79810:1:0', 'quest_jade_pearlfin' -- The Elder's Instruments
+    UNION ALL SELECT 29894, 'A', 59058, 56222, 29762, 0, 0, 0, 0, 0, '0:56398:1:0,0:54894:1:0', 'quest_jade_pearlfin' -- Spirits of the Water
     UNION ALL SELECT 29733, 'A', 55333, 55333, 29894, 0, 0, 0, 0, 0, '0:67152:1:0', 'quest_jade_report' -- SI:7 Report: Lost in the Woods
     UNION ALL SELECT 29725, 'A', 55282, 55282, 29733, 0, 0, 0, 0, 0, '0:55349:1:0,0:55350:1:0,0:55351:1:0,0:55352:1:0', 'quest_jade_report' -- SI:7 Report: Fire From the Sky
     UNION ALL SELECT 29726, 'A', 55284, 55284, 29725, 0, 0, 0, 0, 0, '2:209615:1:0,0:55378:1:0,0:55380:1:0,0:55381:1:0', 'quest_jade_report' -- SI:7 Report: Hostile Natives
     UNION ALL SELECT 29727, 'A', 55283, 55283, 29726, 0, 0, 0, 0, 0, '0:55408:1:0', 'quest_jade_report' -- SI:7 Report: Take No Prisoners
     UNION ALL SELECT 29903, 'A', 60970, 60970, 29727, 0, 0, 29904, 0, 0, '0:56601:9:0', '' -- A Perfect Match
-    UNION ALL SELECT 29904, 'A', 60970, 60970, 29903, 0, 0, 29905, 0, 81040, '0:56655:24:0', 'quest_jade_training' -- Bigger Fish to Fry
-    UNION ALL SELECT 29905, 'A', 60970, 54960, 29904, 0, -29905, 0, 0, 113892, '0:55461:15:0', 'quest_jade_slingtail_assault' -- Let Them Burn
-    UNION ALL SELECT 29906, 'A', 60970, 54960, 29904, 0, -29905, 0, 0, 113892, '0:54868:1:1', 'quest_jade_slingtail_assault' -- Carp Diem
+    UNION ALL SELECT 29904, 'A', 60970, 60970, 29903, 0, 0, 29905, 0, 0, '0:56655:24:0', 'quest_jade_training' -- Bigger Fish to Fry
+    UNION ALL SELECT 29905, 'A', 60970, 54960, 29904, 0, -29905, 0, 0, 0, '0:55461:15:0', 'quest_jade_slingtail_assault' -- Let Them Burn
+    UNION ALL SELECT 29906, 'A', 60970, 54960, 29904, 0, -29905, 0, 0, 0, '0:54868:1:1', 'quest_jade_slingtail_assault' -- Carp Diem
     -- The White Pawn
     UNION ALL SELECT 29888, 'A', 56222, -209845, 29727, 0, 0, 29889, 0, 0, '', '' -- Seek Out the Lorewalker
     UNION ALL SELECT 29889, 'A', -209845, 54961, 29888, 0, 0, 31130, 0, 0, '0:56260:1:0', 'quest_jade_visit' -- Borrowed Brew
     UNION ALL SELECT 31130, 'A', 54961, 56287, 29889, 0, 0, 0, 0, 0, '0:63140:1:0,0:63141:1:0,0:63142:1:0', 'quest_jade_visit' -- A Visit with Lorewalker Cho
-    UNION ALL SELECT 29891, 'A', 56287, 56287, 31130, 0, -29891, 0, 0, 113625, '0:56304:8:0,1:76129:1:0', 'quest_jade_potency' -- Potency
-    UNION ALL SELECT 29892, 'A', 56287, 56287, 31130, 0, -29891, 0, 0, 113625, '1:76107:5:0', '' -- Body
-    UNION ALL SELECT 29893, 'A', 56287, 56287, 31130, 0, -29891, 0, 76128, 113625, '1:76115:8:0', '' -- Hue
+    UNION ALL SELECT 29891, 'A', 56287, 56287, 31130, 0, -29891, 0, 0, 0, '0:56304:8:0,1:76129:1:0', 'quest_jade_potency' -- Potency
+    UNION ALL SELECT 29892, 'A', 56287, 56287, 31130, 0, -29891, 0, 0, 0, '1:76107:5:0', '' -- Body
+    UNION ALL SELECT 29893, 'A', 56287, 56287, 31130, 0, -29891, 0, 76128, 0, '1:76115:8:0', '' -- Hue
     UNION ALL SELECT 29890, 'A', 56287, 56434, 29891, 0, 0, 0, 0, 0, '0:56269:1:0', 'quest_jade_finding_center' -- Finding Your Center
     UNION ALL SELECT 29898, 'A', 56434, 56433, 29890, 0, -29898, 0, 0, 106172, '0:56457:1:0,0:56458:1:0,0:56459:1:0,0:56460:1:0', '' -- Sacred Waters
     UNION ALL SELECT 29899, 'A', 56432, 56432, 29890, 0, -29898, 0, 0, 106172, '0:56444:6:0', '' -- Rest in Peace
@@ -72,7 +72,7 @@ WITH route (id, faction, starter, ender, prev_id, next_id, exclusive_group, foll
     UNION ALL SELECT 49852, 'H', 0, 54870, 0, 31853, 29611, 31853, 0, 175293, '0:54870:1:0', '' -- To Pandaria!
     UNION ALL SELECT 31853, 'H', 54870, 55054, 0, 0, 0, 29690, 0, 0, '', '' -- All Aboard!
     UNION ALL SELECT 29690, 'H', 55054, 55135, 31853, 0, 0, 31765, 0, 0, '0:67040:1:0', '' -- Into the Mists
-    UNION ALL SELECT 31765, 'H', 55135, 66667, 29690, 0, 0, 31766, 0, 81040, '0:66200:80:0,0:66203:9:0', '' -- Paint it Red!
+    UNION ALL SELECT 31765, 'H', 55135, 66667, 29690, 0, 0, 31766, 0, 0, '0:66200:80:0,0:66203:9:0', '' -- Paint it Red!
     UNION ALL SELECT 31766, 'H', 66667, 66190, 31765, 0, 0, 31767, 0, 0, '0:66646:1:0', '' -- Touching Ground
     UNION ALL SELECT 31767, 'H', 66190, 66646, 31766, 0, -31767, 31769, 0, 0, '0:66285:15:0', '' -- Finish Them!
     UNION ALL SELECT 31768, 'H', 66190, 66646, 31766, 0, -31767, 31769, 89605, 0, '0:66308:10:0', '' -- Fire Is Always the Answer
@@ -87,7 +87,7 @@ WITH route (id, faction, starter, ender, prev_id, next_id, exclusive_group, foll
     UNION ALL SELECT 31774, 'H', 66845, 55403, 31770, 0, 0, 29765, 0, 139962, '', '' -- Seeking Zin'jun
     UNION ALL SELECT 29765, 'H', 55403, 55497, 31774, 0, 0, 29804, 0, 0, '1:74160:1:0,1:74161:1:0,1:74162:1:0,1:74163:1:0', 'quest_jade_zinjun' -- Cryin' My Eyes Out
     UNION ALL SELECT 29743, 'N', -212181, 0, 31774, 0, 0, 0, 0, 0, '0:55379:1:0,0:55383:1:0,0:55388:1:0,0:55392:1:0', '' -- Monstrosity
-    UNION ALL SELECT 29804, 'H', 55497, 65999, 29765, 0, 0, 0, 0, 81040, '0:55509:1:1', 'quest_jade_zinjun' -- Seein' Red
+    UNION ALL SELECT 29804, 'H', 55497, 65999, 29765, 0, 0, 0, 0, 0, '0:55509:1:1', 'quest_jade_zinjun' -- Seein' Red
     UNION ALL SELECT 31775, 'H', 65999, 65999, 29804, 0, -31775, 0, 0, 0, '0:65841:15:0', '' -- Assault on the Airstrip
     UNION ALL SELECT 31776, 'H', 65999, 65999, 29804, 0, -31775, 0, 0, 0, '0:65901:1:1,0:65880:1:1,0:65881:1:1', '' -- Strongarm Tactics
     UNION ALL SELECT 31778, 'H', 65998, 65998, 29804, 0, -31775, 0, 0, 0, '0:65974:12:0', '' -- Unreliable Allies
@@ -96,7 +96,7 @@ WITH route (id, faction, starter, ender, prev_id, next_id, exclusive_group, foll
     UNION ALL SELECT 31999, 'H', -215844, 55172, 31779, 0, 0, 0, 0, 0, '', '' -- Nazgrim's Command
     -- Strange Bedfellows
     UNION ALL SELECT 29815, 'H', 55180, 55180, 31999, 0, 0, 29827, 0, 0, '1:74621:8:0', '' -- Forensic Science
-    UNION ALL SELECT 29827, 'H', 55180, 55180, 29815, 0, -29827, 0, 0, 81040, '0:55707:25:0,0:55701:25:0', '' -- Acid Rain
+    UNION ALL SELECT 29827, 'H', 55180, 55180, 29815, 0, -29827, 0, 0, 0, '0:55707:25:0,0:55701:25:0', '' -- Acid Rain
     UNION ALL SELECT 29821, 'H', 55521, 62923, 31999, 0, 0, 31112, 84157, 0, '', '' -- Missed Me By... That Much!
     UNION ALL SELECT 31112, 'N', 62923, 55521, 29821, 0, -29827, 0, 84157, 0, '1:74623:5:0', '' -- They're So Thorny!
     UNION ALL SELECT 29822, 'H', 55172, 55768, 29827, 0, 0, 31121, 0, 0, '0:55622:1:1,0:63058:1:0,0:63059:1:0', 'quest_jade_lay_of_the_land' -- Lay of the Land
@@ -106,14 +106,14 @@ WITH route (id, faction, starter, ender, prev_id, next_id, exclusive_group, foll
     UNION ALL SELECT 31152, 'H', 63217, 63307, 31134, 0, 0, 0, 0, 0, '0:63305:1:0', 'quest_jade_family' -- Peering Into the Past
     UNION ALL SELECT 31167, 'H', 63307, 63307, 31152, 0, 0, 29879, 0, 0, '0:63344:1:0', 'quest_jade_family' -- Family Tree
     -- Grookin Hill and the scouting reports
-    UNION ALL SELECT 29879, 'H', 63307, 56313, 31167, 0, 0, 29935, 0, 81040, '0:56183:5:0,1:75202:5:0', '' -- Swallowed Whole
+    UNION ALL SELECT 29879, 'H', 63307, 56313, 31167, 0, 0, 29935, 0, 0, '0:56183:5:0,1:75202:5:0', '' -- Swallowed Whole
     UNION ALL SELECT 29935, 'H', 56313, 56336, 29879, 0, 0, 29936, 85507, 0, '', '' -- Orders are Orders
     UNION ALL SELECT 29933, 'H', 56351, 56336, 29879, 0, 0, 0, 0, 0, '1:76173:30:0', '' -- The Bees' Knees
     UNION ALL SELECT 29924, 'H', 56327, 0, 29879, 0, 0, 0, 0, 0, '0:56329:1:1', '' -- Kill Kher Shan
     UNION ALL SELECT 31241, 'N', 63748, 56336, 29879, 0, 0, 0, 0, 0, '1:85784:6:0', '' -- Wicked Wikkets
     UNION ALL SELECT 31261, 'N', 0, 56336, 0, 0, 0, 0, 85783, 0, '', '' -- Captain Jack's Dead
     UNION ALL SELECT 29936, 'H', 56336, 56339, 29935, 0, 0, 29941, 76305, 0, '0:56403:1:0', 'quest_jade_instant_messaging' -- Instant Messaging
-    UNION ALL SELECT 29941, 'H', 56339, 56339, 29936, 0, 0, 0, 0, 81040, '0:56340:1:0,0:56477:1:0,0:56478:1:0,0:56336:1:0', '' -- Beyond the Horizon
+    UNION ALL SELECT 29941, 'H', 56339, 56339, 29936, 0, 0, 0, 0, 0, '0:56340:1:0,0:56477:1:0,0:56478:1:0,0:56336:1:0', '' -- Beyond the Horizon
     UNION ALL SELECT 29937, 'H', 56406, 56406, 29941, 0, 0, 29939, 0, 0, '1:76225:6:0', '' -- Furious Fowl
     UNION ALL SELECT 31239, 'H', 56336, 56336, 29941, 0, -29939, 0, 0, 0, '0:56289:7:0', '' -- What's in a Name Name?
     UNION ALL SELECT 29939, 'H', 56406, 56406, 29937, 0, -29939, 0, 76262, 106387, '1:76260:5:0', '' -- Boom Bait
@@ -157,6 +157,7 @@ WHERE q.ID IS NULL OR q.MinLevel <> 80
    OR q.MaxScalingLevel <> CASE WHEN r.id IN (49846,49852,49864,49866) THEN 255 ELSE 90 END
    OR COALESCE(a.PrevQuestID, 0) <> r.prev_id OR COALESCE(a.NextQuestID, 0) <> r.next_id
    OR COALESCE(a.ExclusiveGroup, 0) <> r.exclusive_group OR COALESCE(a.ScriptName, '') <> r.script
+   OR (q.ID = 29893 AND (q.ItemDrop1 <> 0 OR q.ItemDropQuantity1 <> 0 OR q.ItemDrop2 <> 76128 OR q.ItemDropQuantity2 <> 1))
    OR q.StartItem <> r.item OR COALESCE(a.ProvidedItemCount, 0) <> (r.item <> 0)
    OR COALESCE(a.SourceSpellID, 0) <> 0 OR q.RewardNextQuest <> r.followup OR q.RewardSpell <> r.reward_spell
    OR (r.starter > 0 AND NOT EXISTS (SELECT 1 FROM creature_queststarter WHERE quest = r.id AND id = r.starter))
@@ -164,6 +165,17 @@ WHERE q.ID IS NULL OR q.MinLevel <> 80
    OR (r.ender > 0 AND NOT EXISTS (SELECT 1 FROM creature_questender WHERE quest = r.id AND id = r.ender))
    OR (r.ender < 0 AND NOT EXISTS (SELECT 1 FROM gameobject_questender WHERE quest = r.id AND id = -r.ender))
    OR COALESCE(o.signature, '') <> r.objectives;
+
+-- Both the personal guide and the permanent quest giver can continue the garden visit.
+SELECT 'Missing Dreamer''s Pavilion handoff' AS problem, 31130 AS id
+WHERE NOT EXISTS (SELECT 1 FROM creature_questender WHERE id = 61218 AND quest = 31130)
+   OR (SELECT COUNT(*) FROM creature_queststarter WHERE id = 61218 AND quest IN (29891, 29892, 29893)) <> 3
+   OR NOT EXISTS (SELECT 1 FROM spell_area WHERE spell = 123331 AND area = 5940 AND quest_start = 31130
+        AND quest_start_status = 8 AND flags = 1)
+   OR (SELECT COUNT(DISTINCT ConditionTypeOrReference) FROM conditions
+       WHERE SourceTypeOrReferenceId = 26 AND SourceGroup = 922 AND SourceEntry = 5785 AND ElseGroup = 0
+         AND (ConditionTypeOrReference, ConditionValue1, ConditionValue2, NegativeCondition) IN
+             ((47, 31130, 66, 0), (1, 123331, 1, 1))) <> 2;
 
 -- The player can choose exactly one destination from each Special Duty Assignment.
 WITH assignments (id, choice_id, cataclysm, pandaria, warboard) AS
@@ -204,6 +216,19 @@ FROM layers l LEFT JOIN conditions c
   ON c.SourceTypeOrReferenceId = l.source_type AND c.SourceGroup = l.source_group AND c.SourceEntry = l.source_entry
  AND c.ConditionTypeOrReference = 47 AND c.ConditionValue1 = 31769 AND c.ConditionValue2 = 66 AND c.NegativeCondition = 1
 WHERE c.SourceEntry IS NULL;
+
+-- The Serpent's Heart is intact during the reports and the flight to Dawn's Blossom.
+WITH battle (quest, status_mask) AS
+(
+    SELECT 30485, 66
+    UNION ALL SELECT 31362, 66
+    UNION ALL SELECT 31303, 74
+)
+SELECT 'Missing intact Serpent''s Heart terrain or condition' AS problem, b.quest
+FROM battle b LEFT JOIN conditions c ON c.SourceTypeOrReferenceId = 25 AND c.SourceEntry = 972
+    AND c.SourceGroup = 0 AND c.ElseGroup = 0 AND c.ConditionTypeOrReference = 47
+    AND c.ConditionValue1 = b.quest AND c.ConditionValue2 = b.status_mask AND c.NegativeCondition = 1
+WHERE c.SourceEntry IS NULL OR NOT EXISTS (SELECT 1 FROM terrain_swap_defaults WHERE MapId = 870 AND TerrainSwapMap = 972);
 
 -- Thunder Hold uses base terrain after the crash. Terrain 972 lies well to the south.
 SELECT 'Incorrect Thunder Hold terrain' AS problem, 'creature' AS object_type, guid
@@ -445,6 +470,25 @@ SELECT 'Missing quest object or script' AS problem, a.entry, a.script
 FROM objects a
 WHERE NOT EXISTS (SELECT 1 FROM gameobject g JOIN gameobject_template t ON t.entry = g.id
                   WHERE g.map = 870 AND g.id = a.entry AND COALESCE(NULLIF(g.ScriptName, ''), t.ScriptName) = a.script);
+
+-- The small groups of candles and incense surround the seat at the red pagoda.
+WITH pagoda (entry, expected) AS
+(
+    SELECT 209850, 3
+    UNION ALL SELECT 209851, 3
+    UNION ALL SELECT 209852, 3
+    UNION ALL SELECT 209853, 4
+)
+SELECT 'Incorrect meditation objects' AS problem, p.entry
+FROM pagoda p LEFT JOIN gameobject g ON g.id = p.entry AND g.map = 870 AND g.PhaseId = 0
+    AND g.position_x BETWEEN -626 AND -621 AND g.position_y BETWEEN -2361 AND -2356
+    AND g.position_z BETWEEN 22.8 AND 22.9
+GROUP BY p.entry, p.expected
+HAVING COUNT(g.guid) <> p.expected;
+
+-- The 7.3.5 item record for Song of the Vale (79875) points to page 4418.
+SELECT 'Missing Song of the Vale text' AS problem, 79875 AS item
+WHERE NOT EXISTS (SELECT 1 FROM page_text WHERE ID = 4418 AND TRIM(Text) <> '');
 
 -- Loot required for the wreck, Pearlfin, the Amberfly Bog and the northern quest hubs.
 WITH drops (entry, item) AS
