@@ -247,6 +247,23 @@ SELECT 'Missing vehicle or AI binding' AS problem, v.entry, v.script
 FROM vehicles v LEFT JOIN creature_template t ON t.entry = v.entry
 WHERE t.entry IS NULL OR t.VehicleId <> v.vehicle_id OR t.ScriptName <> v.script;
 
+-- The parachute and the rope receive their vehicle kits when summoned.
+WITH actors (entry, script, invisible) AS
+(
+    SELECT 66578, 'npc_jade_descent', 0
+    UNION ALL SELECT 66640, 'npc_jade_descent', 1
+    UNION ALL SELECT 60286, 'npc_jade_deep_corruption', 1
+)
+SELECT 'Missing script or invisible trigger model' AS problem, d.entry
+FROM actors d LEFT JOIN creature_template t ON t.entry = d.entry
+WHERE t.entry IS NULL OR t.ScriptName <> d.script OR ((t.flags_extra & 128) <> 0) <> d.invisible;
+
+SELECT 'Missing rope anchor condition' AS problem, 130970 AS spell
+WHERE NOT EXISTS (
+    SELECT 1 FROM conditions WHERE SourceTypeOrReferenceId = 13 AND SourceEntry = 130970 AND SourceGroup = 1
+    AND ConditionTypeOrReference = 31 AND ConditionValue1 = 3 AND ConditionValue2 = 40789 AND NegativeCondition = 0
+);
+
 -- The gunner approaches the two powder piles on the east side of the ship.
 SELECT 'Stygian Scar missing or misaligned' AS problem, 215562 AS entry
 WHERE NOT EXISTS (

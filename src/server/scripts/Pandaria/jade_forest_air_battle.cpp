@@ -61,6 +61,7 @@ namespace
         NPC_CANNON               = 66203,
         NPC_PARACHUTE            = 66578,
         NPC_RAPPELLING_ROPE      = 66640,
+        NPC_ROPE_ANCHOR          = 40789,
         NPC_ROGERS               = 66292,
         NPC_RELL                 = 54617,
         NPC_SULLY                = 66510,
@@ -637,6 +638,8 @@ struct npc_jade_descent : public ScriptedAI
         if (!apply)
         {
             passenger->RemoveAurasDueToSpell(SPELL_ROPE);
+            if (Creature* anchor = ObjectAccessor::GetCreature(*me, _anchor))
+                anchor->DespawnOrUnsummon();
             passenger->RemoveAurasDueToSpell(SPELL_PARACHUTE);
             passenger->RemoveAurasDueToSpell(SPELL_PARACHUTE_PACK);
             me->DespawnOrUnsummon(500);
@@ -649,7 +652,16 @@ struct npc_jade_descent : public ScriptedAI
             passenger->CastSpell(passenger, SPELL_PARACHUTE, true);
         }
         else
-            passenger->CastSpell(passenger, SPELL_ROPE, true);
+        {
+            // Effect 0 of the rope aura needs a stationary endpoint. Keep it
+            // personal so simultaneous descents never share the same tether.
+            Position const anchors[] =
+            {
+                { 3135.41f, -749.25f, 301.891f }, { 3155.0f, -743.207f, 300.971f }, { 3167.35f, -737.977f, 301.856f }
+            };
+            if (TempSummon* anchor = passenger->SummonCreature(NPC_ROPE_ANCHOR, anchors[RopeIndex()], TEMPSUMMON_TIMED_DESPAWN, 30000, 0, true))
+                _anchor = anchor->GetGUID();
+        }
 
         _start = 600;
     }
@@ -682,7 +694,10 @@ struct npc_jade_descent : public ScriptedAI
             {
                 { 3133.95f, -749.47f, 229.6f }, { 3156.28f, -742.87f, 228.0f }, { 3168.55f, -738.02f, 230.5f }
             };
-            Position const& exit = exits[me->GetPositionX() < 3145.0f ? 0 : me->GetPositionX() < 3160.0f ? 1 : 2];
+            if (Player* player = Rider(me))
+                player->CastSpell(player, SPELL_ROPE, true);
+
+            Position const& exit = exits[RopeIndex()];
             float x = exit.GetPositionX(), y = exit.GetPositionY();
             Position const path[] =
             {
@@ -710,6 +725,9 @@ struct npc_jade_descent : public ScriptedAI
     }
 
 private:
+    uint32 RopeIndex() const { return me->GetPositionX() < 3145.0f ? 0 : me->GetPositionX() < 3160.0f ? 1 : 2; }
+
+    ObjectGuid _anchor;
     uint32 _start = 0;
 };
 
