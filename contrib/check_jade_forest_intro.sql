@@ -482,3 +482,36 @@ SELECT 'Missing quest chest or contents' AS problem, c.entry, c.item
 FROM chests c LEFT JOIN gameobject_template t ON t.entry = c.entry AND t.type = 3
 LEFT JOIN gameobject_loot_template l ON l.Entry = t.Data1 AND l.Item = c.item AND l.Chance > 0
 WHERE l.Entry IS NULL OR NOT EXISTS (SELECT 1 FROM gameobject WHERE map = 870 AND id = c.entry);
+
+-- Vendors and trainers at the two landing sites.
+WITH supplies (entry, item_count) AS
+(
+    SELECT 55180, 5
+    UNION ALL SELECT 64596, 2
+    UNION ALL SELECT 66219, 9
+    UNION ALL SELECT 66223, 7
+    UNION ALL SELECT 66230, 1
+    UNION ALL SELECT 66236, 16
+    UNION ALL SELECT 66238, 5
+)
+SELECT 'Missing village vendor or stock' AS problem, s.entry
+FROM supplies s LEFT JOIN creature_template t ON t.entry = s.entry
+WHERE COALESCE(t.npcflag & 128, 0) = 0
+   OR (SELECT COUNT(DISTINCT item) FROM npc_vendor WHERE entry = s.entry AND type = 1 AND ExtendedCost = 0) < s.item_count;
+
+WITH professions (entry, trainer_id) AS
+(
+    SELECT 54614, 160
+    UNION ALL SELECT 56227, 160
+    UNION ALL SELECT 55180, 196
+    UNION ALL SELECT 55522, 91
+    UNION ALL SELECT 55523, 133
+)
+SELECT 'Missing profession trainer or gossip option' AS problem, p.entry, p.trainer_id
+FROM professions p LEFT JOIN creature_template t ON t.entry = p.entry
+LEFT JOIN creature_default_trainer d ON d.CreatureId = t.entry AND d.TrainerId = p.trainer_id
+LEFT JOIN trainer r ON r.Id = d.TrainerId
+LEFT JOIN gossip_menu_option o ON o.MenuId = t.gossip_menu_id AND o.OptionIndex = 3 AND o.OptionType = 5
+LEFT JOIN gossip_menu_option_trainer g ON g.MenuId = o.MenuId AND g.OptionIndex = o.OptionIndex AND g.TrainerId = r.Id
+WHERE COALESCE(t.npcflag & 16, 0) = 0 OR g.TrainerId IS NULL
+   OR NOT EXISTS (SELECT 1 FROM trainer_spell WHERE TrainerId = p.trainer_id);
