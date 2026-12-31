@@ -17,6 +17,7 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_murky_bank();
 void AddSC_jade_forest_grookin();
 void AddSC_jade_forest_tigers_wood();
 void AddSC_jade_forest_kittitata();
@@ -57,6 +58,7 @@ void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_murky_bank();
     AddSC_jade_forest_grookin();
     AddSC_jade_forest_tigers_wood();
     AddSC_jade_forest_kittitata();
