@@ -170,8 +170,10 @@ WHERE q.ID IS NULL OR q.MinLevel <> 80
 SELECT 'Missing Dreamer''s Pavilion handoff' AS problem, 31130 AS id
 WHERE NOT EXISTS (SELECT 1 FROM creature_questender WHERE id = 61218 AND quest = 31130)
    OR (SELECT COUNT(*) FROM creature_queststarter WHERE id = 61218 AND quest IN (29891, 29892, 29893)) <> 3
-   OR NOT EXISTS (SELECT 1 FROM spell_area WHERE spell = 123331 AND area = 5940 AND quest_start = 31130
-        AND quest_start_status = 8 AND flags = 1)
+   OR (SELECT COUNT(DISTINCT quest_start) FROM spell_area
+       WHERE spell = 123331 AND area = 5940 AND aura_spell = 0 AND racemask = 0 AND gender = 2
+         AND ((quest_start = 31130 AND quest_start_status = 8 AND quest_end = 0 AND flags = 1)
+           OR (quest_start = 0 AND quest_end = 31130 AND quest_end_status = 66 AND flags = 0))) <> 2
    OR (SELECT COUNT(DISTINCT ConditionTypeOrReference) FROM conditions
        WHERE SourceTypeOrReferenceId = 26 AND SourceGroup = 922 AND SourceEntry = 5785 AND ElseGroup = 0
          AND (ConditionTypeOrReference, ConditionValue1, ConditionValue2, NegativeCondition) IN
