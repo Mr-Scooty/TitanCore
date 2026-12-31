@@ -756,11 +756,25 @@ public:
                 }
         }
 
+        static void Rally(Creature* soldier)
+        {
+            // Soldiers can still take hits on the march. Discard that
+            // threat before they pick targets at their new position, or
+            // the Mo'arg at the gateway can pull them back from the scouts.
+            // Leave the last ranks' movement splines intact.
+            if (soldier->HasReactState(REACT_PASSIVE) && soldier->IsInCombat())
+            {
+                soldier->CombatStop(true);
+                soldier->DeleteThreatList();
+            }
+            soldier->SetReactState(REACT_AGGRESSIVE);
+        }
+
         void RallyTroops()
         {
             for (ObjectGuid const& guid : _troops)
                 if (Creature* soldier = instance->GetCreature(guid))
-                    soldier->SetReactState(REACT_AGGRESSIVE);
+                    Rally(soldier);
         }
 
         void PresentCliff(Player* player)
@@ -822,7 +836,7 @@ public:
             for (uint32 entry : { NPC_JAINA, NPC_GENN, NPC_VARIAN, NPC_MEKKATORQUE })
                 if (Creature* hero = GetCreature(entry))
                 {
-                    hero->SetReactState(REACT_AGGRESSIVE);
+                    Rally(hero);
                     if (Creature* enemy = hero->FindNearestCreature(NPC_MOARG_PAINBRINGER, 60.0f))
                         hero->AI()->AttackStart(enemy);
                 }
@@ -970,7 +984,7 @@ public:
             RallyTroops();
             for (uint32 entry : { NPC_VARIAN, NPC_JAINA, NPC_GENN, NPC_MEKKATORQUE })
                 if (Creature* leader = GetCreature(entry))
-                    leader->SetReactState(REACT_AGGRESSIVE);
+                    Rally(leader);
         }
 
         void PresentCity(Player* player)
@@ -1092,7 +1106,7 @@ public:
                 RallyTroops();
                 for (uint32 entry : { NPC_VARIAN, NPC_JAINA, NPC_GENN, NPC_MEKKATORQUE })
                     if (Creature* leader = GetCreature(entry))
-                        leader->SetReactState(REACT_AGGRESSIVE);
+                        Rally(leader);
                 guldan->AI()->DoAction(ACTION_CONFRONT_GULDAN);
             }
         }
@@ -1205,7 +1219,7 @@ public:
                     // must never count towards the Alliance's two waves.
                     for (ObjectGuid const& guid : _horde)
                         if (Creature* guard = instance->GetCreature(guid))
-                            guard->SetReactState(REACT_AGGRESSIVE);
+                            Rally(guard);
                     std::list<TempSummon*> flank;
                     instance->SummonCreatureGroup(8, &flank);
                     if (Creature* sylvanas = GetCreature(NPC_SYLVANAS))
