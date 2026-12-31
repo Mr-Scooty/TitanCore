@@ -17,11 +17,13 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_beachhead();
 void AddSC_jade_forest_air_battle();
 
 void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_beachhead();
     AddSC_jade_forest_air_battle();
 }
