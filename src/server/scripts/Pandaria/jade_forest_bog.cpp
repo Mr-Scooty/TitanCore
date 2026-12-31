@@ -86,8 +86,8 @@ namespace
             if (TempSummon* cloud = FindCompanion(player, NPC_MIST))
                 cloud->UnSummon();
 
-            horror->TextEmote(54892, player, true);
-            horror->Yell(55203, player);
+            JadeForest::Talk(player, horror, 54892, CHAT_MSG_RAID_BOSS_EMOTE);
+            JadeForest::Talk(player, horror, 55203, CHAT_MSG_MONSTER_YELL);
             horror->AI()->AttackStart(player);
         }
         else
@@ -107,10 +107,10 @@ public:
 
         switch (count)
         {
-            case 1: player->TextEmote(54888, player, true); break;
-            case 2: player->TextEmote(54889, player, true); break;
-            case 4: player->TextEmote(54890, player, true); break;
-            case 6: player->TextEmote(54891, player, true); break;
+            case 1: JadeForest::Talk(player, nullptr, 54888, CHAT_MSG_RAID_BOSS_EMOTE); break;
+            case 2: JadeForest::Talk(player, nullptr, 54889, CHAT_MSG_RAID_BOSS_EMOTE); break;
+            case 4: JadeForest::Talk(player, nullptr, 54890, CHAT_MSG_RAID_BOSS_EMOTE); break;
+            case 6: JadeForest::Talk(player, nullptr, 54891, CHAT_MSG_RAID_BOSS_EMOTE); break;
             case 8: After(player, 800, Emerge); break;
             default: return;
         }

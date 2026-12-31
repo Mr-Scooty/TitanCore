@@ -173,7 +173,7 @@ struct npc_jade_meditation : public PassiveAI
         {
             _teacher = guide->GetGUID();
             guide->SetWalk(true);
-            guide->TextEmote(64687, player, true);
+            JadeForest::Talk(player, guide, 64687, CHAT_MSG_RAID_BOSS_EMOTE);
             Line(player, guide, 64127, 600);
             guide->Whisper(58157, player);
         }

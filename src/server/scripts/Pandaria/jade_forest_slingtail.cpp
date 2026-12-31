@@ -169,9 +169,7 @@ struct npc_jade_kung_din : public ScriptedAI
                 if (Player* player = ObjectAccessor::GetPlayer(*me, _victim))
                     if (me->GetVehicleBase() == player)
                     {
-                        Trinity::BroadcastTextBuilder warning(me, CHAT_MSG_RAID_BOSS_EMOTE, 59814, me->getGender(), player);
-                        Trinity::LocalizedPacketDo<Trinity::BroadcastTextBuilder> send(warning);
-                        send(player);
+                        JadeForest::Talk(player, me, 59814, CHAT_MSG_RAID_BOSS_EMOTE);
                         DoCastSelf(SPELL_RAVAGE, true);
                         DoCastSelf(SPELL_FIGHT_FOR_LIFE, true);
                         _events.ScheduleEvent(EVENT_RELEASE, 5600);
