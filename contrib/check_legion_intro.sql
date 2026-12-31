@@ -147,6 +147,19 @@ WHERE HealthScalingExpansion = -1 AND maxlevel > 5 AND entry IN
     (100395,100428,100429,100454,100456,100457,100458,100460,100754,100973,
      100974,100975,100977,100978,100979,100980,100981,101449,102554,108916);
 
+-- Flying Dalaran shares its zone with the existing ground-level graveyard.
+SELECT 'Dalaran graveyard links' AS problem WHERE (
+    SELECT COUNT(*) FROM graveyard_zone WHERE Faction = 0 AND (ID, GhostZone) IN ((36,41),(5734,41),(5223,7502))
+) <> 3
+UNION ALL SELECT 'Deadwind graveyard phase' WHERE NOT EXISTS (
+    SELECT 1 FROM conditions WHERE SourceTypeOrReferenceId = 27 AND SourceEntry = 5734
+        AND ConditionTypeOrReference = 26 AND ConditionValue1 = 5829 AND NegativeCondition = 0
+)
+UNION ALL SELECT 'Dalaran spirit healers' WHERE (
+    SELECT COUNT(*) FROM creature WHERE id = 6491 AND (guid, map, phaseUseFlags, phaseId) IN
+        ((461653,1220,1,0),(461654,0,0,5829))
+) <> 2;
+
 WITH objects (map_id, phase_id, entry, qty, script) AS
 (
     SELECT 0, 6666, 251195, 1, ''

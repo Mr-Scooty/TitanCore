@@ -26,6 +26,7 @@
 #include "CinematicMgr.h"
 #include "ClientConfigPackets.h"
 #include "Common.h"
+#include "ConditionMgr.h"
 #include "Corpse.h"
 #include "Creature.h"
 #include "DatabaseEnv.h"
@@ -374,28 +375,29 @@ void WorldSession::HandleRequestCemeteryList(WorldPackets::Misc::RequestCemetery
     uint32 zoneId = _player->GetZoneId();
     uint32 team = _player->GetTeam();
 
-    std::vector<uint32> graveyardIds;
+    WorldPackets::Misc::RequestCemeteryListResponse packet;
+    packet.IsGossipTriggered = false;
+    ConditionSourceInfo source(_player);
     auto range = sObjectMgr->GraveYardStore.equal_range(zoneId);
 
-    for (auto it = range.first; it != range.second && graveyardIds.size() < 16; ++it) // client max
+    for (auto it = range.first; it != range.second && packet.CemeteryID.size() < 16; ++it) // client max
     {
-        if (it->second.team == 0 || it->second.team == team)
-            graveyardIds.push_back(it->first);
+        GraveYardData const& data = it->second;
+        if (data.team && data.team != team)
+            continue;
+
+        // The zone is the lookup key. Several graveyards may share it,
+        // including Dalaran and the ground below it in Deadwind Pass.
+        if (sConditionMgr->IsObjectMeetingNotGroupedConditions(CONDITION_SOURCE_TYPE_GRAVEYARD, data.safeLocId, source))
+            packet.CemeteryID.push_back(data.safeLocId);
     }
 
-    if (graveyardIds.empty())
+    if (packet.CemeteryID.empty())
     {
         TC_LOG_DEBUG("network", "No graveyards found for zone %u for %s (team %u) in CMSG_REQUEST_CEMETERY_LIST",
             zoneId, _player->GetGUID().ToString().c_str(), team);
         return;
     }
-
-    WorldPackets::Misc::RequestCemeteryListResponse packet;
-    packet.IsGossipTriggered = false;
-    packet.CemeteryID.reserve(graveyardIds.size());
-
-    for (uint32 id : graveyardIds)
-        packet.CemeteryID.push_back(id);
 
     SendPacket(packet.Write());
 }
