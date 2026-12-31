@@ -17,6 +17,7 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_riko();
 void AddSC_jade_forest_kiryn();
 void AddSC_jade_forest_murky_bank();
 void AddSC_jade_forest_grookin();
@@ -59,6 +60,7 @@ void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_riko();
     AddSC_jade_forest_kiryn();
     AddSC_jade_forest_murky_bank();
     AddSC_jade_forest_grookin();
