@@ -26,6 +26,7 @@
 #include "GridNotifiersImpl.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
+#include "TemporarySummon.h"
 #include <functional>
 #include "QuestDef.h"
 
@@ -34,6 +35,18 @@ namespace JadeForest
     inline bool Needs(Player const* player, uint32 quest)
     {
         return player && player->GetQuestStatus(quest) == QUEST_STATUS_INCOMPLETE;
+    }
+
+    inline TempSummon* FindCompanion(Player* player, uint32 entry)
+    {
+        std::list<Creature*> actors;
+        player->GetCreatureListWithEntryInGrid(actors, entry, 120.0f);
+        for (Creature* actor : actors)
+            if (TempSummon* summon = actor->ToTempSummon())
+                if (summon->GetSummonerGUID() == player->GetGUID() && actor->IsAlive())
+                    return summon;
+
+        return nullptr;
     }
 
     // The player's own event queue is cleared on logout. Resolve actors by
