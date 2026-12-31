@@ -102,6 +102,22 @@ namespace
         return 1.8f + 0.9f * role;
     }
 
+    TempSummon* SummonAdept(Player* player, Apprentice const& adept)
+    {
+        player->CastSpell(player, adept.Summon, true);
+        TempSummon* pupil = FindAdept(player, adept.Entry);
+        if (!pupil)
+            return nullptr;
+
+        // All four summons target the player. Move them out of the
+        // player's hitbox and retain their individual slots after combat.
+        float angle = FollowAngle(adept.Class);
+        if (pupil->HasUnitTypeMask(UNIT_MASK_MINION))
+            static_cast<Minion*>(pupil)->SetFollowAngle(angle);
+        pupil->GetMotionMaster()->MovePoint(1, player->GetFirstCollisionPosition(3.5f, angle));
+        return pupil;
+    }
+
     bool Following(Player* player, Apprentice const& adept)
     {
         TempSummon* pupil = FindAdept(player, adept.Entry);
@@ -134,8 +150,7 @@ namespace
         if (Following(player, adept))
             return;
 
-        player->CastSpell(player, adept.Summon, true);
-        if (TempSummon* pupil = FindAdept(player, adept.Entry))
+        if (TempSummon* pupil = SummonAdept(player, adept))
         {
             pupil->SetLevel(82 + (progress % 6) / 2);
             Line(player, pupil, 61238 + index, 500);
@@ -250,8 +265,7 @@ class spell_jade_training : public AuraScript
             if (Following(player, member))
                 continue;
 
-            player->CastSpell(player, member.Summon, true);
-            Line(player, FindAdept(player, member.Entry), lines[i], 300 + 1400 * i);
+            Line(player, SummonAdept(player, member), lines[i], 300 + 1400 * i);
         }
     }
 
@@ -294,6 +308,14 @@ struct npc_jade_adept : public ScriptedAI
 
     void MoveInLineOfSight(Unit*) override { }
 
+    void AttackStart(Unit* target) override
+    {
+        if (_role == MISTWEAVER || _role == WATERSHAPER)
+            AttackStartCaster(target, 12.0f);
+        else
+            ScriptedAI::AttackStart(target);
+    }
+
     void EnterCombat(Unit*) override
     {
         if (_aura == SPELL_TRAINING)
@@ -313,14 +335,17 @@ struct npc_jade_adept : public ScriptedAI
             return;
         }
 
-        if (!me->GetVictim() && player->IsInCombat())
+        // A nearby prowler can engage the group before the player attacks.
+        // Let the player direct the trainees to their chosen target.
+        if (player->IsInCombat())
             if (Unit* enemy = player->getAttackerForHelper())
-                if (enemy->GetTypeId() == TYPEID_UNIT && me->IsValidAttackTarget(enemy) && enemy->IsWithinDistInMap(me, 40.0f))
+                if (enemy != me->GetVictim() && enemy->GetTypeId() == TYPEID_UNIT &&
+                    me->IsValidAttackTarget(enemy) && enemy->IsWithinDistInMap(me, 40.0f))
                     AttackStart(enemy);
 
         if (!UpdateVictim())
         {
-            if (!me->HasUnitState(UNIT_STATE_FOLLOW))
+            if (!me->HasUnitState(UNIT_STATE_FOLLOW) && me->GetMotionMaster()->GetCurrentMovementGeneratorType() != POINT_MOTION_TYPE)
                 me->GetMotionMaster()->MoveFollow(player, 2.0f, FollowAngle(_role));
             return;
         }
