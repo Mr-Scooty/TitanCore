@@ -123,6 +123,14 @@ namespace
         });
     }
 
+    void ClearEscape(Player* player)
+    {
+        if (TempSummon* captain = FindCompanion(player, NPC_DOREN_FLEEING))
+            captain->DespawnOrUnsummon();
+        if (TempSummon* gyro = FindCompanion(player, NPC_DOREN_GYROCOPTER))
+            gyro->DespawnOrUnsummon();
+    }
+
     // The client scene has Nazgrim and the attack flight, but no Doren.
     // Keep the jump and the pilot personal so other parties can start their own escape.
     void EscapeThunderHold(Player* player)
@@ -136,6 +144,8 @@ namespace
         if (!gyro)
             return;
 
+        doren->setActive(true);
+        gyro->setActive(true);
         gyro->SetCanFly(true);
         gyro->SetDisableGravity(true);
         gyro->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
@@ -374,6 +384,7 @@ public:
                     });
                     Perform(player, zhu, 41000, [](Player*, Creature* monk)
                     {
+                        monk->setActive(true);
                         monk->Mount(DISPLAY_ONYX_SERPENT);
                         monk->SetCanFly(true);
                         monk->SetDisableGravity(true);
@@ -407,10 +418,7 @@ public:
 private:
     static void FinishCrash(Player* player, bool skipped)
     {
-        if (TempSummon* captain = FindCompanion(player, NPC_DOREN_FLEEING))
-            captain->DespawnOrUnsummon();
-        if (TempSummon* gyro = FindCompanion(player, NPC_DOREN_GYROCOPTER))
-            gyro->DespawnOrUnsummon();
+        ClearEscape(player);
 
         if (Needs(player, QUEST_FINAL_BLOW) && player->GetReqKillOrCastCurrentCount(QUEST_FINAL_BLOW, NPC_HOLD_THIRD))
             player->KilledMonsterCredit(NPC_DOREN);
@@ -426,6 +434,20 @@ class player_jade_beachhead : public PlayerScript
 {
 public:
     player_jade_beachhead() : PlayerScript("player_jade_beachhead") { }
+
+    void OnLogout(Player* player) override
+    {
+        // Logout discards the scene and player events. The temporary actors
+        // would otherwise still be visible when the player rejoins on the roof.
+        if (player->IsInWorld() && player->GetMapId() == 870)
+        {
+            if (Needs(player, QUEST_FINAL_BLOW))
+                ClearEscape(player);
+            if (Needs(player, QUEST_RIGHT_TOOL))
+                if (TempSummon* scout = FindCompanion(player, NPC_RELL_RUNNING))
+                    scout->DespawnOrUnsummon();
+        }
+    }
 
     void OnQuestStatusChange(Player* player, uint32 quest) override
     {

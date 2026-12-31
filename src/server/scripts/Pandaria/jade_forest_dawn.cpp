@@ -100,6 +100,7 @@ namespace
     // Initial climb of the kite route from Dawn's Blossom to the Emperor's Omen.
     Position const Farewell[] =
     {
+        { 1502.5f, -1831.9f, 246.25f },
         { 1508.4f, -1820.4f, 255.2f },
         { 1528.9f, -1803.7f, 264.1f },
         { 1575.7f, -1797.6f, 272.4f },
@@ -219,10 +220,13 @@ struct npc_jade_cho_departure : public PassiveAI
         });
         Perform(visitor, me, 20100, [](Player*, Creature* cho)
         {
+            // Keep the timed departure running beyond the village's active grids.
+            cho->setActive(true);
             cho->Mount(DISPLAY_KITE);
             cho->SetCanFly(true);
             cho->SetDisableGravity(true);
-            cho->SetSpeed(MOVE_FLIGHT, 3.0f);
+            cho->SetSpeedRate(MOVE_FLIGHT, 3.0f);
+            cho->SetSpeedRate(MOVE_RUN, 3.0f);
             cho->GetMotionMaster()->MoveSmoothPath(2, Farewell, std::size(Farewell), false, true);
         });
         me->DespawnOrUnsummon(33000);
