@@ -22209,7 +22209,7 @@ void Player::LeaveAllArenaTeams(ObjectGuid guid)
     while (result->NextRow());
 }
 
-bool Player::ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature* npc /*= nullptr*/, uint32 spellid /*= 0*/, uint32 preferredMountDisplay /*= 0*/)
+bool Player::ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature* npc /*= nullptr*/, uint32 spellid /*= 0*/, uint32 preferredMountDisplay /*= 0*/, TaxiFare firstLegFare /*= TaxiFare::Normal*/)
 {
     if (nodes.size() < 2)
     {
@@ -22317,6 +22317,11 @@ bool Player::ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature* npc 
             return false;
         }
 
+        // A quest can offer a free trip on an otherwise paid route. Later
+        // legs are charged separately by FlightPathMovementGenerator.
+        if (i == 1 && firstLegFare == TaxiFare::Free)
+            cost = 0;
+
         totalcost += cost;
         if (i == 1)
             firstcost = cost;
@@ -22394,7 +22399,7 @@ bool Player::ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature* npc 
     return true;
 }
 
-bool Player::ActivateTaxiPathTo(uint32 taxi_path_id, uint32 spellid /*= 0*/)
+bool Player::ActivateTaxiPathTo(uint32 taxi_path_id, uint32 spellid /*= 0*/, TaxiFare fare /*= TaxiFare::Normal*/)
 {
     TaxiPathEntry const* entry = sTaxiPathStore.LookupEntry(taxi_path_id);
     if (!entry)
@@ -22406,7 +22411,7 @@ bool Player::ActivateTaxiPathTo(uint32 taxi_path_id, uint32 spellid /*= 0*/)
     nodes[0] = entry->FromTaxiNode;
     nodes[1] = entry->ToTaxiNode;
 
-    return ActivateTaxiPathTo(nodes, nullptr, spellid);
+    return ActivateTaxiPathTo(nodes, nullptr, spellid, 0, fare);
 }
 
 void Player::CleanupAfterTaxiFlight()

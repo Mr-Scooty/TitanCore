@@ -33,6 +33,12 @@ namespace WorldPackets
     }
 }
 
+enum class TaxiFare
+{
+    Normal,
+    Free
+};
+
 class TC_GAME_API PlayerTaxi
 {
     public:

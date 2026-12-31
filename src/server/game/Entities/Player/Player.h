@@ -1103,8 +1103,8 @@ class TC_GAME_API Player : public Unit, public GridObject<Player>
 
         PlayerTaxi m_taxi;
         void InitTaxiNodesForLevel() { m_taxi.InitTaxiNodesForLevel(getRace(), getClass(), getLevel()); }
-        bool ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature* npc = nullptr, uint32 spellid = 0, uint32 preferredMountDisplay = 0);
-        bool ActivateTaxiPathTo(uint32 taxi_path_id, uint32 spellid = 0);
+        bool ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature* npc = nullptr, uint32 spellid = 0, uint32 preferredMountDisplay = 0, TaxiFare firstLegFare = TaxiFare::Normal);
+        bool ActivateTaxiPathTo(uint32 taxi_path_id, uint32 spellid = 0, TaxiFare fare = TaxiFare::Normal);
         void CleanupAfterTaxiFlight();
         void ContinueTaxiFlight() const;
                                                             // mount_id can be used in scripting calls

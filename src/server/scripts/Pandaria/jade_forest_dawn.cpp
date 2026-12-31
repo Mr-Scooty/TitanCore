@@ -143,7 +143,7 @@ public:
             if (master->GetEntry() == NPC_UT_NAM)
                 player->CastSpell(player, SPELL_PEARLFIN_FLIGHT, true);
             else
-                player->ActivateTaxiPathTo(PATH_GROOKIN_DAWN);
+                player->ActivateTaxiPathTo(PATH_GROOKIN_DAWN, 0, TaxiFare::Free);
         }
         return true;
     }
