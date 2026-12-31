@@ -391,7 +391,8 @@ struct npc_jade_gunner : public ScriptedAI
                 }
             }
             else
-                player->KilledMonsterCredit(entry == NPC_LABORER ? NPC_SOLDIER : entry, target->GetGUID());
+                // Thunder Hold Laborers also credit the soldier objective through KillCredit1.
+                player->KilledMonster(target->GetCreatureTemplate(), target->GetGUID());
 
             target->DespawnOrUnsummon(500);
         }
