@@ -17,6 +17,7 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_doren();
 void AddSC_jade_forest_strongarm();
 void AddSC_jade_forest_zinjun();
 void AddSC_jade_forest_honeydew();
@@ -30,6 +31,7 @@ void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_doren();
     AddSC_jade_forest_strongarm();
     AddSC_jade_forest_zinjun();
     AddSC_jade_forest_honeydew();
