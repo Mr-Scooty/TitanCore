@@ -53,32 +53,41 @@ namespace
         NPC_JINYU       = 55793
     };
 
-    struct Screen
+    // Vehicle seats 10252 and 10323 use fixed CameraModes 494 and 495.
+    // Center the scope on the action and place the attackers across the
+    // camera's line of sight. Turning the vehicle does not turn the camera.
+    Position const Grookin[] =
     {
-        Position View;
-        Position Destination;
+        { 1296.0f, -426.0f, 343.09f, 0.57f },
+        { 1295.0f, -456.0f, 344.16f, 0.20f },
+        { 1302.0f, -477.0f, 344.68f, 6.19f },
+        { 1305.0f, -497.0f, 346.76f, 5.95f },
+        { 1311.0f, -525.0f, 344.34f, 6.02f },
+        { 1342.0f, -522.0f, 346.54f, 5.87f }
     };
 
-    // The first view and Sully's starting point are the destinations of
-    // 103620 and 103623. The subsequent views follow the road into Grookin Hill.
-    Screen const Grookin[] =
+    Position const Pearlfin[] =
     {
-        { { 1296.96f, -430.16f, 344.72f, 1.57f }, { 1297.0f,  -415.0f,  342.0f, 4.7f } },
-        { { 1300.0f,  -416.0f,  351.0f,  4.75f }, { 1301.0f,  -441.0f,  346.5f,  4.7f } },
-        { { 1301.0f,  -463.0f,  365.0f,  5.8f  }, { 1326.0f,  -476.0f,  355.4f,  5.7f } },
-        { { 1332.44f, -513.58f, 366.0f,  1.04f }, { 1346.0f,  -490.0f,  352.9f,  0.0f } },
-        { { 1355.83f, -512.86f, 368.0f,  1.32f }, { 1365.0f,  -477.0f,  354.8f,  0.0f } },
-        { { 1367.36f, -498.9f,  364.0f,  0.79f }, { 1390.0f,  -476.0f,  350.2f,  0.0f } }
+        { -247.0f, -2705.0f, 0.17f, 2.36f },
+        { -256.0f, -2673.0f, 0.12f, 2.22f },
+        { -281.0f, -2661.0f, 0.78f, 2.30f },
+        { -279.0f, -2647.0f, 0.12f, 2.23f },
+        { -295.0f, -2686.0f, 0.54f, 2.51f },
+        { -292.0f, -2655.0f, 0.36f, 2.33f }
     };
 
-    Screen const Pearlfin[] =
+    // Offsets relative to the direction from the rifle to the escort.
+    Position const HillApproaches[] =
     {
-        { { -250.0f, -2730.0f, 7.0f, 1.34f }, { -244.0f, -2705.0f, 0.2f, 1.3f } },
-        { { -254.0f, -2696.0f, 7.5f, 0.93f }, { -237.0f, -2673.0f, 1.0f, 1.4f } },
-        { { -240.0f, -2674.0f, 7.0f, 1.06f }, { -226.0f, -2649.0f, 0.1f, 1.0f } },
-        { { -225.0f, -2643.0f, 7.0f, 0.67f }, { -201.0f, -2624.0f, 0.1f, 1.0f } },
-        { { -241.0f, -2615.0f, 7.0f, 0.70f }, { -222.0f, -2599.0f, 0.1f, 5.5f } },
-        { { -188.0f, -2621.0f, 7.0f, 3.04f }, { -203.0f, -2620.0f, 0.1f, 1.0f } }
+        { 6.0f, -12.0f }, { 10.0f, 7.0f }, { 6.0f, 12.0f },
+        { 10.0f, -6.0f }, { -3.0f, 11.0f }, { -3.0f, -11.0f }
+    };
+
+    // Keep the other waves clear of the willow branches and the huts.
+    Position const Approaches[] =
+    {
+        { 2.0f, -7.0f }, { 6.0f, 4.0f }, { 1.0f, 8.0f },
+        { 5.0f, -4.0f }, { -4.0f, 5.0f }, { -5.0f, -6.0f }
     };
 }
 
@@ -102,7 +111,13 @@ struct npc_jade_sniper_report : ReportAI
         }
         else
         {
-            Spawn(player, NPC_SOLDIER, { -161.4f, -2929.2f, 103.55f, 5.6f });
+            if (Creature* prisoner = Spawn(player, NPC_SOLDIER, { -161.4f, -2929.2f, 104.26f, 5.6f }))
+            {
+                // The captive's faction is normally hostile to Shokia.
+                prisoner->setFaction(35);
+                prisoner->CombatStop(true);
+                prisoner->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED);
+            }
             Narrate(player, 54469);
             Speak(player, NPC_SHOKIA, 54470, 3100);
             Speak(player, NPC_SOLDIER, 54471, 5900);
@@ -145,15 +160,14 @@ struct npc_jade_sniper_report : ReportAI
         }
     }
 
-    Screen const& Current() const
+    Position const& Current() const
     {
         return (_alliance ? Grookin : Pearlfin)[_stage];
     }
 
     Position Ground(float forward, float side) const
     {
-        Position position = Current().Destination;
-        position.SetOrientation(Current().View.GetOrientation());
+        Position position = Current();
         position.RelocateOffset({ forward, side, 0.0f, 0.0f });
         float z = me->GetMap()->GetWaterOrGroundLevel(me->GetPhaseShift(), position.GetPositionX(),
             position.GetPositionY(), position.GetPositionZ() + 3.0f);
@@ -162,22 +176,39 @@ struct npc_jade_sniper_report : ReportAI
         return position;
     }
 
+    void Approach(Creature* enemy)
+    {
+        // Leave room to click individual attackers once they reach the escort.
+        float angle = Current().GetRelativeAngle(enemy);
+        enemy->GetMotionMaster()->MovePoint(2, Ground(3.8f * std::cos(angle), 3.8f * std::sin(angle)), false);
+    }
+
     void Target(Player* player, uint32 entry, Position const& position)
     {
         if (Creature* target = Spawn(player, entry, position))
         {
             target->setRegeneratingHealth(false);
+            if ((!_alliance && _stage >= 2) || _stage == 5)
+                target->SetObjectScale(1.2f);
             target->SetFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
+            target->SetFlag(UNIT_FIELD_FLAGS_2, UNIT_FLAG2_ALLOW_ENEMY_INTERACT);
+            // In the rifle seat the passenger sits 30 yards below the camera
+            // focus. The client checks reach before sending CMSG_SPELL_CLICK.
+            // Only the shooter's private, non-combat targets get this reach.
+            target->SetFloatValue(UNIT_FIELD_COMBATREACH, 40.0f);
             target->SetFacingToObject(me);
             _targets.emplace(target->GetGUID(), entry == NPC_VANGUARD ? urand(3, 4) : 1);
             if (entry == NPC_PATROL || entry == NPC_WATCH_PATROL)
-                target->GetMotionMaster()->MovePoint(1, Ground(_stage ? 4.0f : -2.0f, -4.0f), false);
+                target->GetMotionMaster()->MovePoint(1, _alliance && _stage == 1 ? Ground(-5.0f, -1.0f) : Ground(-3.0f, -4.0f), false);
             else if (entry == NPC_ROAMER || entry == NPC_WATCH_ROAMER)
-                target->GetMotionMaster()->MoveRandom(3.5f);
+            {
+                Position const path[] = { position, Ground(7.0f, -3.0f), Ground(5.0f, 3.0f) };
+                target->GetMotionMaster()->MoveSmoothPath(1, path, std::size(path), true);
+            }
             else if (entry == NPC_CHARGER || entry == NPC_REINFORCEMENT || entry == NPC_PURSUER || entry == NPC_JINYU)
             {
                 target->CastSpell(target, 104766, true);
-                target->GetMotionMaster()->MovePoint(1, Current().Destination, false);
+                Approach(target);
             }
         }
     }
@@ -196,7 +227,8 @@ struct npc_jade_sniper_report : ReportAI
     bool Shoot(Player* player, Creature* target)
     {
         auto shot = _targets.find(target->GetGUID());
-        if (shot == _targets.end() || _failed || _reload || !me->IsWithinDistInMap(target, 70.0f))
+        if (shot == _targets.end() || _failed || _reload || !me->IsInMap(target) || me->GetExactDist(target) > 20.0f ||
+            !Needs(player, _alliance ? TAKE_NO_PRISONERS : LIKE_JINYU_IN_A_BARREL))
             return false;
 
         _reload = 375;
@@ -215,7 +247,7 @@ struct npc_jade_sniper_report : ReportAI
             // damage unrelated players' reports at the same coordinates.
             target->SendPlaySpellVisual(target->GetGUID(), _alliance ? 21790 : 24471, 0, 0, 0.0f);
             if (Creature* ally = Get(_escort))
-                if (ally->IsWithinDistInMap(target, 6.0f))
+                if (ally->GetExactDist(target) <= 6.0f)
                 {
                     Speak(player, _escort, _alliance ? 54147 : 54488);
                     Hurt(ally, 20);
@@ -230,24 +262,39 @@ struct npc_jade_sniper_report : ReportAI
         return true;
     }
 
+    static void ShowHealth(Player* player, Creature* ally)
+    {
+        // The area aura displays its caster in the owner's unit frame.
+        ally->SetOwnerGUID(player->GetGUID());
+        ally->CastSpell(ally, 103843, true); // Sully's Unit Frame
+    }
+
     void EnterScreen(Player* player)
     {
-        Screen const& screen = Current();
-        me->GetMap()->LoadGrid(screen.View.GetPositionX(), screen.View.GetPositionY());
-        me->NearTeleportTo(screen.View);
+        Position const& screen = Current();
+        // 103620 and 103623 supply the first view and Sully's spawn.
+        Position view = !_stage && _alliance ? Position(1296.96f, -430.16f, 344.72f, 1.57f) : screen;
+        me->GetMap()->LoadGrid(view.GetPositionX(), view.GetPositionY());
+        me->NearTeleportTo(view);
         _elapsed = 0;
-        _nextAttack = 10000;
+        // The opening dialogue bubbles cover the rifle sights for several
+        // seconds. Let players see the guards before they close in.
+        _nextAttack = _stage ? 10000 : 15000;
         _nextCharge = 0;
         _waveDuration = 0;
 
         if (!_stage)
         {
-            Position start = _alliance ? Position(1299.44f, -402.29f, 340.62f, 4.7f) : screen.Destination;
+            Position start = _alliance ? Position(1299.44f, -402.29f, 340.62f, 4.7f) : screen;
             if (Creature* escort = Spawn(player, _escort, start))
             {
                 escort->setRegeneratingHealth(false);
                 if (_alliance)
-                    escort->GetMotionMaster()->MovePoint(1, screen.Destination);
+                {
+                    Position const path[] = { start, { 1300.0f, -411.0f, 342.56f }, screen };
+                    escort->GetMotionMaster()->MoveSmoothPath(1, path, std::size(path));
+                }
+                ShowHealth(player, escort);
             }
             Narrate(player, _alliance ? 54136 : 54473);
             Speak(player, me->GetEntry(), _alliance ? 54137 : 54474, 3200);
@@ -256,22 +303,40 @@ struct npc_jade_sniper_report : ReportAI
             return;
         }
 
-        _delay = 4200;
+        _delay = 4900;
         if (_stage == 4 && !_alliance)
         {
             if (Creature* kiryn = Get(NPC_KIRYN))
+            {
+                kiryn->RemoveAurasDueToSpell(103843);
                 kiryn->CastSpell(kiryn, 104716, true);
+            }
             Narrate(player, 54482);
             Speak(player, NPC_SHOKIA, 54483, 2900);
-            if (Creature* riko = Spawn(player, NPC_RIKO, screen.Destination))
+            if (Creature* riko = Spawn(player, NPC_RIKO, screen))
+            {
                 riko->setRegeneratingHealth(false);
+                ShowHealth(player, riko);
+            }
             Speak(player, NPC_RIKO, 54484, 5500);
             _delay = 6000;
             return;
         }
 
         if (Creature* ally = Get(_escort))
-            ally->GetMotionMaster()->MovePoint(1, screen.Destination);
+        {
+            if (_alliance && _stage >= 3)
+            {
+                Position const turns[] =
+                {
+                    { 1303.7f, -489.0f, 346.7f }, { 1308.0f, -512.0f, 344.8f }, { 1335.0f, -531.0f, 345.07f }
+                };
+                Position const path[] = { ally->GetPosition(), turns[_stage - 3], screen };
+                ally->GetMotionMaster()->MoveSmoothPath(1, path, std::size(path));
+            }
+            else if (_stage != 5)
+                ally->GetMotionMaster()->MovePoint(1, screen, false);
+        }
         if (_stage == 1)
             Speak(player, _escort, _alliance ? 54139 : 54476, 900);
         else if (_stage == 2)
@@ -291,11 +356,16 @@ struct npc_jade_sniper_report : ReportAI
         {
             Narrate(player, 54144);
             Speak(player, NPC_AMBER, 54145, 4400);
+            _delay = 5500;
         }
         else if (Creature* riko = Get(NPC_RIKO))
         {
+            riko->RemoveAurasDueToSpell(103843);
+            if (Creature* kiryn = Get(NPC_KIRYN))
+                ShowHealth(player, kiryn);
             Speak(player, NPC_RIKO, 54485);
-            riko->GetMotionMaster()->MovePoint(1, screen.Destination, false);
+            riko->GetMotionMaster()->MovePoint(1, Ground(0.0f, -2.5f), false);
+            _delay = 5700;
             Speak(player, NPC_KIRYN, 54486, 4000);
         }
     }
@@ -327,27 +397,22 @@ struct npc_jade_sniper_report : ReportAI
             return;
         }
 
-        if (!_stage && _alliance)
-        {
-            Target(player, NPC_WHOMPER, { 1301.0f, -412.0f, 344.5f, 0.0f });
-            Target(player, NPC_PATROL, { 1290.0f, -410.0f, 337.6f, 0.0f });
-            Target(player, NPC_ROAMER, { 1296.0f, -418.0f, 341.9f, 0.0f });
-            return;
-        }
-
         if (_stage < 2 || (_stage == 3 && _alliance))
         {
-            Target(player, _alliance ? NPC_WHOMPER : NPC_POOLWATCHER, Ground(3.0f, -7.0f));
+            Target(player, _alliance ? NPC_WHOMPER : NPC_POOLWATCHER, _alliance && _stage == 1 ? Ground(6.0f, -2.0f) : Ground(2.0f, -7.0f));
             Target(player, _alliance ? NPC_PATROL : NPC_WATCH_PATROL, Ground(3.0f, 7.0f));
             Target(player, _alliance ? NPC_ROAMER : NPC_WATCH_ROAMER, Ground(6.0f, 0.0f));
             if (_stage)
-                Target(player, _alliance ? NPC_WHOMPER : NPC_POOLWATCHER, Ground(-2.0f, 4.0f));
+                Target(player, _alliance ? NPC_WHOMPER : NPC_POOLWATCHER, Ground(-3.0f, 5.0f));
             return;
         }
 
         if (_stage == 5 && _alliance)
-            for (float side : { -8.0f, 0.0f, 8.0f })
-                Target(player, NPC_VANGUARD, Ground(7.0f, side));
+        {
+            Target(player, NPC_VANGUARD, Ground(9.0f, -5.0f));
+            Target(player, NPC_VANGUARD, Ground(17.0f, 0.0f));
+            Target(player, NPC_VANGUARD, Ground(9.0f, 5.0f));
+        }
 
         // The two hozen rushes have 30 and 35 second timer summons
         // (103849 and 103871). A gap between attackers isn't a clear screen.
@@ -406,7 +471,9 @@ struct npc_jade_sniper_report : ReportAI
             {
                 uint32 guard = _alliance ? (_stage == 4 ? NPC_CHARGER : NPC_REINFORCEMENT) :
                     (_stage == 3 ? NPC_PURSUER : NPC_JINYU);
-                Target(player, guard, Ground(11.0f, frand(-12.0f, 12.0f)));
+                auto const& approaches = guard == NPC_CHARGER ? HillApproaches : Approaches;
+                Position const& lane = approaches[_lane++ % std::size(approaches)];
+                Target(player, guard, Ground(lane.GetPositionX(), lane.GetPositionY()));
                 _nextCharge = _elapsed + 3000;
             }
             _waveDuration -= std::min(diff, _waveDuration);
@@ -418,8 +485,12 @@ struct npc_jade_sniper_report : ReportAI
             for (auto const& target : _targets)
                 if (Creature* enemy = ObjectAccessor::GetCreature(*me, target.first))
                 {
-                    if (!enemy->IsWithinDistInMap(ally, 3.0f))
-                        enemy->GetMotionMaster()->MovePoint(2, ally->GetPosition(), false);
+                    // The vanguard holds the road while the hozen rush Sully.
+                    if (_waveDuration && enemy->GetEntry() == NPC_VANGUARD)
+                        continue;
+
+                    if (enemy->GetExactDist(ally) > 5.0f)
+                        Approach(enemy);
                     else
                     {
                         enemy->SetFacingToObject(ally);
@@ -436,21 +507,32 @@ struct npc_jade_sniper_report : ReportAI
         if (_stage == 2 && _alliance)
             ally->HandleEmoteCommand(EMOTE_ONESHOT_DANCE);
         if (_stage == 3 && !_alliance)
+        {
             Narrate(player, 54481);
+            ally->GetMotionMaster()->MovePoint(3, Pearlfin[5], false);
+            _wait = 2800;
+        }
 
         if (++_stage == 6)
         {
             _wait = 6200;
             if (_alliance)
             {
+                _wait = 8800;
                 Speak(player, NPC_SULLY, 54146);
-                ally->GetMotionMaster()->MovePoint(4, 1434.0f, -491.0f, 354.8f);
+                Position const path[] =
+                {
+                    ally->GetPosition(), { 1339.0f, -534.0f, 344.74f }, { 1340.0f, -547.0f, 344.98f }, { 1340.0f, -554.0f, 344.73f },
+                    { 1335.0f, -559.0f, 344.83f }, { 1314.0f, -576.0f, 345.0f }
+                };
+                ally->GetMotionMaster()->MoveSmoothPath(4, path, std::size(path));
             }
             else
             {
                 Speak(player, NPC_RIKO, 54487);
                 ally->RemoveAurasDueToSpell(104716);
-                ally->GetMotionMaster()->MovePoint(4, -172.0f, -2598.0f, 0.1f, false);
+                Position const path[] = { ally->GetPosition(), { -308.0f, -2640.0f, 0.12f }, { -315.0f, -2622.0f, 0.12f } };
+                ally->GetMotionMaster()->MoveSmoothPath(4, path, std::size(path));
                 if (Creature* riko = Get(NPC_RIKO))
                     riko->GetMotionMaster()->MoveFollow(ally, 2.0f, 2.6f);
             }
@@ -463,6 +545,7 @@ private:
     bool _scoped = false;
     bool _failed = false;
     uint8 _stage = 0;
+    uint8 _lane = 0;
     int32 _barrels = 0;
     uint32 _wait = 0;
     uint32 _delay = 0;
