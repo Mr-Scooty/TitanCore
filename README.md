@@ -10,6 +10,8 @@ The project is a fork of [TrinityCore](https://github.com/TrinityCore/TrinityCor
 
 Expect instability and incomplete content.
 
+For setup and the Alliance quest route, see the [Legion introduction and Broken Shore guide](doc/Legion-Introduction.md).
+
 ## “World server is down” on Wine or Proton
 
 If the Legion 7.3.5 client stalls on **Enter World** or returns to character selection with **World server is down**, try disabling the login screen’s legacy news feed. This can happen on the first login or after using **Log Out**.
