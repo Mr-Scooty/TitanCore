@@ -135,16 +135,13 @@ struct npc_jade_anduin_follower : public PassiveAI
                 return;
             }
 
-            // A follow point can land on the far side of a cave wall. Give
-            // Anduin time to round the bend before bringing him to the player.
-            if (me->GetExactDist(owner) <= 12.0f || owner->IsFalling())
-                _behind = 0;
-            else if ((_behind += diff) >= 4500 || me->GetExactDist(owner) > 40.0f)
+            if (IsStranded(me, owner, diff, _behind))
             {
-                _behind = 0;
+                me->GetMotionMaster()->Clear(false);
                 me->NearTeleportTo(owner->GetFirstCollisionPosition(2.0f, 2.3f));
-                me->GetMotionMaster()->MoveFollow(owner, 2.0f, 2.3f);
             }
+            else if (!me->HasUnitState(UNIT_STATE_FOLLOW))
+                me->GetMotionMaster()->MoveFollow(owner, 2.0f, 2.3f);
         }
     }
 

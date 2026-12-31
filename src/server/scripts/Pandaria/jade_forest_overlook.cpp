@@ -122,6 +122,7 @@ public:
         void IsSummonedBy(Unit* owner) override
         {
             me->SetReactState(REACT_PASSIVE);
+            me->setActive(true);
             me->SetFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER | UNIT_NPC_FLAG_GOSSIP);
             me->CastSpell(me, SPELL_NAZGRIM_NEAR, true);
             me->GetMotionMaster()->MoveFollow(owner, 2.6f, 2.6f);
@@ -164,6 +165,16 @@ public:
                 return;
             }
 
+            if (IsStranded(me, owner, diff, _behind))
+            {
+                me->CombatStop(true);
+                // A cross-cell relocation is queued until the end of the
+                // map update. Resume following from the new cell next tick.
+                me->GetMotionMaster()->Clear(false);
+                me->NearTeleportTo(owner->GetFirstCollisionPosition(2.6f, 2.6f));
+                return;
+            }
+
             // Only assist against the infiltrators that the player is fighting.
             Unit* target = owner->GetVictim();
             if (!target || target->GetEntry() != NPC_INFILTRATOR || !target->IsAlive() ||
@@ -193,6 +204,7 @@ public:
 
     private:
         uint32 _swing = 1300;
+        uint32 _behind = 0;
         bool _leaving = false;
     };
 

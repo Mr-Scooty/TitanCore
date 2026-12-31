@@ -49,6 +49,26 @@ namespace JadeForest
         return nullptr;
     }
 
+    // Give a follower time to round the bend before moving it past a
+    // blocked path. A long separation can leave it on an unloaded grid.
+    inline bool IsStranded(Creature const* follower, Unit const* owner, uint32 diff, uint32& behind)
+    {
+        float distance = follower->GetExactDist(owner);
+        if (distance <= 12.0f || owner->IsFalling() || owner->IsFlying() || owner->IsInFlight() ||
+            (distance <= 40.0f && follower->IsInCombat()))
+        {
+            behind = 0;
+            return false;
+        }
+
+        behind += diff;
+        if (distance <= 40.0f && behind < 4500)
+            return false;
+
+        behind = 0;
+        return true;
+    }
+
     // Personal actors have a finite lifetime even if the owner teleports
     // out in the middle of the scene.
     inline TempSummon* Actor(Player* player, uint32 entry, Position const& position, uint32 lifetime, uint32 vehicle = 0)
