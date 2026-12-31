@@ -19,7 +19,6 @@
 #include "ScriptMgr.h"
 #include "jade_forest.h"
 #include "Containers.h"
-#include "GameObject.h"
 #include "MotionMaster.h"
 #include "PassiveAI.h"
 #include "ScriptedCreature.h"
@@ -33,8 +32,7 @@ namespace
     {
         QUEST_ENVOY              = 31736,
         QUEST_COST_OF_WAR        = 31737,
-        QUEST_CRITICAL_CONDITION = 29552,
-        QUEST_PRIORITIES         = 31739
+        QUEST_CRITICAL_CONDITION = 29552
     };
 
     enum Creatures
@@ -52,9 +50,7 @@ namespace
         NPC_TERRIBLY_WOUNDED      = 66564,
         NPC_CRITICALLY_WOUNDED    = 66565,
         NPC_MORTALLY_WOUNDED      = 66567,
-        NPC_SAVED_PILOT           = 54929,
-        NPC_TENG_FOLLOWER         = 66209,
-        NPC_CIDER                 = 64354
+        NPC_SAVED_PILOT           = 54929
     };
 
     enum Spells
@@ -64,8 +60,7 @@ namespace
         SPELL_CRITICALLY_WOUNDED  = 130854,
         SPELL_MORTALLY_WOUNDED    = 130855,
         SPELL_FEIGN_DEATH         = 130865,
-        SPELL_FIRST_AID           = 131845,
-        SPELL_FIRST_KEG           = 131855
+        SPELL_FIRST_AID           = 131845
     };
 
     uint32 const Wounds[] = { SPELL_WOUNDED, SPELL_TERRIBLY_WOUNDED, SPELL_CRITICALLY_WOUNDED, SPELL_MORTALLY_WOUNDED };
@@ -198,98 +193,10 @@ private:
     uint8 _stage = 0;
 };
 
-namespace
-{
-    bool EscortingTeng(Player* player)
-    {
-        return player && player->GetMapId() == 870 && player->IsAlive() &&
-            (Needs(player, QUEST_PRIORITIES) || player->GetQuestStatus(QUEST_PRIORITIES) == QUEST_STATUS_COMPLETE);
-    }
-
-    void SetKegs(Creature* teng, uint32 count)
-    {
-        for (uint32 i = 0; i < 6; ++i)
-            teng->RemoveAurasDueToSpell(SPELL_FIRST_KEG + i);
-
-        if (count && count <= 6)
-            teng->CastSpell(teng, SPELL_FIRST_KEG + count - 1, true);
-    }
-
-    TempSummon* GetTeng(Player* player)
-    {
-        TempSummon* teng = FindCompanion(player, NPC_TENG_FOLLOWER);
-        if (!teng && EscortingTeng(player))
-        {
-            teng = player->SummonCreature(NPC_TENG_FOLLOWER, player->GetNearPosition(2.0f, 2.4f), TEMPSUMMON_MANUAL_DESPAWN, 0, 0, true);
-            if (teng)
-            {
-                teng->GetMotionMaster()->MoveFollow(player, 2.0f, 2.4f);
-                SetKegs(teng, player->GetReqKillOrCastCurrentCount(QUEST_PRIORITIES, NPC_CIDER));
-            }
-        }
-
-        return teng;
-    }
-}
-
-struct npc_jade_teng : public PassiveAI
-{
-    explicit npc_jade_teng(Creature* creature) : PassiveAI(creature) { }
-
-    void UpdateAI(uint32 diff) override
-    {
-        if (!me->IsSummon())
-            return;
-        if (_timer > diff)
-        {
-            _timer -= diff;
-            return;
-        }
-        _timer = 1000;
-
-        Unit* owner = me->ToTempSummon()->GetSummoner();
-        if (!owner || !EscortingTeng(owner->ToPlayer()) || !me->IsWithinDistInMap(owner, 100.0f))
-            me->DespawnOrUnsummon();
-    }
-
-private:
-    uint32 _timer = 1000;
-};
-
-class go_jade_applebloom_cider : public GameObjectScript
-{
-public:
-    go_jade_applebloom_cider() : GameObjectScript("go_jade_applebloom_cider") { }
-
-    bool OnGossipHello(Player* player, GameObject* barrel) override
-    {
-        if (barrel->getLootState() != GO_READY || !Needs(player, QUEST_PRIORITIES) || !EscortingTeng(player))
-            return true;
-
-        if (TempSummon* teng = GetTeng(player))
-        {
-            uint32 count = player->GetReqKillOrCastCurrentCount(QUEST_PRIORITIES, NPC_CIDER);
-            if (count < 6)
-            {
-                barrel->SetLootState(GO_JUST_DEACTIVATED);
-                teng->SetFacingToObject(barrel);
-                teng->HandleEmoteCommand(EMOTE_ONESHOT_LOOT);
-                player->KilledMonsterCredit(NPC_CIDER);
-                SetKegs(teng, count + 1);
-                JadeForest::Talk(player, teng, 67351 + count);
-            }
-        }
-        return true;
-    }
-};
-
 class player_jade_pawdon : public PlayerScript
 {
 public:
     player_jade_pawdon() : PlayerScript("player_jade_pawdon") { }
-
-    void OnLogin(Player* player, bool /*first*/) override { RestoreTeng(player); }
-    void OnMapChanged(Player* player) override { RestoreTeng(player); }
 
     void OnQuestStatusChange(Player* player, uint32 quest) override
     {
@@ -323,23 +230,10 @@ public:
                     });
                 }
                 break;
-            case QUEST_PRIORITIES:
-                if (Needs(player, quest))
-                    Line(player, GetTeng(player), 67365, 500);
-                else if (!EscortingTeng(player))
-                    if (TempSummon* teng = FindCompanion(player, NPC_TENG_FOLLOWER))
-                        teng->DespawnOrUnsummon();
-                break;
         }
     }
 
 private:
-    static void RestoreTeng(Player* player)
-    {
-        if (EscortingTeng(player))
-            After(player, 500, [](Player* owner) { GetTeng(owner); });
-    }
-
     static void TreatMarines(Player* player)
     {
         if (TempSummon* controller = FindCompanion(player, 66573))
@@ -364,7 +258,5 @@ void AddSC_jade_forest_pawdon()
 {
     RegisterCreatureAI(npc_jade_village_greeting);
     RegisterCreatureAI(npc_jade_wounded_pilot);
-    RegisterCreatureAI(npc_jade_teng);
-    new go_jade_applebloom_cider();
     new player_jade_pawdon();
 }

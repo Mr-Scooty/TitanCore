@@ -17,6 +17,8 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_honeydew();
+void AddSC_jade_forest_kegs();
 void AddSC_jade_forest_twinspire();
 void AddSC_jade_forest_pawdon();
 void AddSC_jade_forest_beachhead();
@@ -26,6 +28,8 @@ void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_honeydew();
+    AddSC_jade_forest_kegs();
     AddSC_jade_forest_twinspire();
     AddSC_jade_forest_pawdon();
     AddSC_jade_forest_beachhead();
