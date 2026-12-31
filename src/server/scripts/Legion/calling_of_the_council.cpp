@@ -56,26 +56,28 @@ namespace
         CONVERSATION_STAIRS          = 1006,
         CONVERSATION_VOTE            = 1011,
 
-        EVENT_STAIRS                 = 1,
-        EVENT_CHAMBER                = 2,
-        EVENT_ARRIVAL                = 3
+        EVENT_WALK                   = 1,
+        EVENT_ARRIVAL                = 2
     };
 
-    // World map object 246854 has no navmesh on the Eastern Kingdoms.
-    Position const Stairs[] =
+    // The Citadel is part of gameobject 246854 and has no navmesh. Follow
+    // the terrace around the tower to the doorway between the two banners.
+    Position const WalkToCouncil[] =
     {
-        { -11089.1f, -1872.2f, 760.357f },
-        { -11097.7f, -1872.1f, 760.357f },
-        { -11099.8f, -1872.0f, 760.357f },
-        { -11102.2f, -1872.0f, 761.214f },
-        { -11105.6f, -1872.5f, 761.214f }
-    };
-
-    Position const Chamber[] =
-    {
-        { -11108.2f, -1873.0f, 761.214f },
-        { -11111.9f, -1872.4f, 761.214f },
-        { -11114.6f, -1870.8f, 760.947f },
+        { -11087.0f, -1872.0f, 760.357f },
+        { -11088.8f, -1877.2f, 760.357f },
+        { -11092.8f, -1882.6f, 760.357f },
+        { -11098.4f, -1886.8f, 760.357f },
+        { -11104.0f, -1889.0f, 760.357f },
+        { -11110.0f, -1889.8f, 760.357f },
+        { -11114.7f, -1889.5f, 760.357f },
+        { -11117.4f, -1888.4f, 760.357f },
+        { -11118.2f, -1886.0f, 760.357f },
+        { -11117.8f, -1883.0f, 761.213f },
+        { -11117.3f, -1880.0f, 761.701f },
+        { -11117.1f, -1878.0f, 761.750f },
+        { -11116.6f, -1875.0f, 761.212f },
+        { -11116.0f, -1872.0f, 761.036f },
         { -11116.0f, -1866.0f, 760.947f }
     };
 
@@ -142,8 +144,7 @@ public:
                 _walk = walk->GetGUID();
             }
 
-            _events.ScheduleEvent(EVENT_STAIRS, 1400);
-            _events.ScheduleEvent(EVENT_CHAMBER, 14050);
+            _events.ScheduleEvent(EVENT_WALK, 1400);
             _events.ScheduleEvent(EVENT_ARRIVAL, 25050);
         }
 
@@ -165,11 +166,11 @@ public:
             _events.Update(diff);
             switch (_events.ExecuteEvent())
             {
-                case EVENT_STAIRS:
-                    me->GetMotionMaster()->MoveSmoothPath(EVENT_STAIRS, Stairs, std::size(Stairs), true);
-                    break;
-                case EVENT_CHAMBER:
-                    me->GetMotionMaster()->MoveSmoothPath(EVENT_CHAMBER, Chamber, std::size(Chamber), true);
+                case EVENT_WALK:
+                    // Cover the 62 yards before the conversation ends.
+                    me->SetWalk(true);
+                    me->SetSpeedRate(MOVE_WALK, 1.1f);
+                    me->GetMotionMaster()->MoveSmoothPath(EVENT_WALK, WalkToCouncil, std::size(WalkToCouncil), true);
                     break;
                 case EVENT_ARRIVAL:
                     player->RemoveAurasDueToSpell(SPELL_WALK_WITH_KHADGAR);
