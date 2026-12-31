@@ -130,17 +130,23 @@ WITH route (id, faction, starter, ender, prev_id, next_id, exclusive_group, foll
     UNION ALL SELECT 30015, 'H', 56339, 63577, 29966, 0, 0, 0, 76761, 124222, '', 'quest_jade_dawns_blossom' -- Dawn's Blossom
 ), objectives AS
 (
-    SELECT o.QuestID, GROUP_CONCAT(CONCAT_WS(':', o.Type, o.ObjectID, o.Amount, o.Flags)
+    SELECT o.QuestID, MAX(o.Type = 1) AS needs_items,
+           GROUP_CONCAT(CONCAT_WS(':', o.Type, o.ObjectID, o.Amount, o.Flags)
                                   ORDER BY o.StorageIndex, o.ID) AS signature
     FROM quest_objectives o JOIN route r ON r.id = o.QuestID
     GROUP BY o.QuestID
 )
-SELECT 'Quest chain, objective, script or interaction mismatch' AS problem, r.id, q.LogTitle
+SELECT 'Quest chain, objective, script, dialogue or interaction mismatch' AS problem, r.id, q.LogTitle
 FROM route r
 LEFT JOIN quest_template q ON q.ID = r.id
 LEFT JOIN quest_template_addon a ON a.ID = r.id
 LEFT JOIN objectives o ON o.QuestID = r.id
+LEFT JOIN quest_offer_reward reward ON reward.ID = r.id
+LEFT JOIN quest_request_items request ON request.ID = r.id
 WHERE q.ID IS NULL OR q.MinLevel <> 80
+   OR COALESCE(TRIM(q.QuestDescription), '') = ''
+   OR (r.id NOT IN (49846,49864) AND COALESCE(TRIM(reward.RewardText), '') = '')
+   OR (o.needs_items AND COALESCE(TRIM(request.CompletionText), '') = '')
    OR q.AllowableRaces <> CASE r.faction WHEN 'A' THEN 824181837 WHEN 'H' THEN 234881970 ELSE 18446744073709551615 END
    OR q.MaxScalingLevel <> CASE WHEN r.id IN (49846,49852,49864,49866) THEN 255 ELSE 90 END
    OR COALESCE(a.PrevQuestID, 0) <> r.prev_id OR COALESCE(a.NextQuestID, 0) <> r.next_id
