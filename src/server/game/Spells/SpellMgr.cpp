@@ -3599,6 +3599,14 @@ void SpellMgr::LoadSpellInfoCorrections()
         spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(7); // 10 yards
     });
 
+    // Scent of Blood checks the saurok's 3-yard radius while it charges.
+    // Both effects use target 129, unsupported by this client-era core.
+    ApplySpellFix({ 124390 }, [](SpellInfo* spellInfo)
+    {
+        for (SpellEffIndex index : { EFFECT_0, EFFECT_1 })
+            const_cast<SpellEffectInfo*>(spellInfo->GetEffect(index))->TargetA = SpellImplicitTargetInfo(TARGET_UNIT_SRC_AREA_ENEMY);
+    });
+
     // Dawn's Blossom phases the greeters out on turn-in. Both personal
     // summons have a zero-yard search range and belong at the meeting point.
     ApplySpellFix({ 124222, 124276 }, [](SpellInfo* spellInfo)
