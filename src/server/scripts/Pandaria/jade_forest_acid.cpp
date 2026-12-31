@@ -156,6 +156,12 @@ struct npc_jade_acid_rain : public ScriptedAI
         });
     }
 
+    void GetPassengerSavePosition(Player const* /*passenger*/, Position& position) const override
+    {
+        if (SpellTargetPosition const* landing = sSpellMgr->GetSpellTargetPosition(SPELL_RETURN, EFFECT_0))
+            position.Relocate(landing->target_X, landing->target_Y, landing->target_Z, landing->target_Orientation);
+    }
+
     void PassengerBoarded(Unit* who, int8 seat, bool apply) override
     {
         Player* rider = who->ToPlayer();
@@ -185,9 +191,11 @@ struct npc_jade_acid_rain : public ScriptedAI
 
     void Cleanup()
     {
-        if (Unit* pilot = me->GetVehicleKit()->GetPassenger(SEAT_PILOT))
-            if (Creature* rivett = pilot->ToCreature())
-                rivett->DespawnOrUnsummon(100);
+        // Logout can remove the vehicle kit before the last AI update.
+        if (Vehicle* vehicle = me->GetVehicleKit())
+            if (Unit* pilot = vehicle->GetPassenger(SEAT_PILOT))
+                if (Creature* rivett = pilot->ToCreature())
+                    rivett->DespawnOrUnsummon(100);
         me->DespawnOrUnsummon(300);
     }
 

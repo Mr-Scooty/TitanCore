@@ -62,6 +62,7 @@ namespace JadeReports
         void OnCharmed(bool /*apply*/) override { }
         void AttackStart(Unit* /*target*/) override { }
         void MoveInLineOfSight(Unit* /*who*/) override { }
+        void GetPassengerSavePosition(Player const* /*passenger*/, Position& position) const override { position = Lookup(_quest)->Return; }
         void PassengerBoarded(Unit* who, int8 seat, bool apply) override;
         void UpdateAI(uint32 diff) override;
 

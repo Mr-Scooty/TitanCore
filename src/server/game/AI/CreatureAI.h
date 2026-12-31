@@ -201,6 +201,9 @@ class TC_GAME_API CreatureAI : public UnitAI
 
         virtual void PassengerBoarded(Unit* /*passenger*/, int8 /*seatId*/, bool /*apply*/) { }
 
+        // Temporary vehicles can supply a safe position on the same map for a passenger's next login.
+        virtual void GetPassengerSavePosition(Player const* /*passenger*/, Position& /*position*/) const { }
+
         virtual void OnSpellClick(Unit* /*clicker*/, bool& /*result*/) { }
 
         virtual bool CanSeeAlways(WorldObject const* /*obj*/) { return false; }

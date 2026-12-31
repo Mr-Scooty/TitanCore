@@ -20236,15 +20236,21 @@ void Player::SaveToDB(bool create /*=false*/)
 
         if (!IsBeingTeleported())
         {
+            // A temporary vehicle may no longer exist when the passenger logs back in.
+            Position position = GetPosition();
+            if (Creature* vehicle = GetVehicleCreatureBase())
+                if (vehicle->IsAIEnabled)
+                    vehicle->AI()->GetPassengerSavePosition(this, position);
+
             stmt->setUInt16(index++, (uint16)GetMapId());
             stmt->setUInt32(index++, (uint32)GetInstanceId());
             stmt->setUInt8(index++, uint8(GetDungeonDifficultyID()));
             stmt->setUInt8(index++, uint8(GetRaidDifficultyID()));
             stmt->setUInt8(index++, uint8(GetLegacyRaidDifficultyID()));
-            stmt->setFloat(index++, finiteAlways(GetPositionX()));
-            stmt->setFloat(index++, finiteAlways(GetPositionY()));
-            stmt->setFloat(index++, finiteAlways(GetPositionZ()));
-            stmt->setFloat(index++, finiteAlways(GetOrientation()));
+            stmt->setFloat(index++, finiteAlways(position.GetPositionX()));
+            stmt->setFloat(index++, finiteAlways(position.GetPositionY()));
+            stmt->setFloat(index++, finiteAlways(position.GetPositionZ()));
+            stmt->setFloat(index++, finiteAlways(position.GetOrientation()));
         }
         else
         {

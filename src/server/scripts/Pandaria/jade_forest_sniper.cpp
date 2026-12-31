@@ -129,10 +129,11 @@ struct npc_jade_sniper_report : ReportAI
 
     void DoAction(int32 /*action*/) override
     {
-        if (_scoped)
+        Vehicle* vehicle = me->GetVehicleKit();
+        if (_scoped || !vehicle)
             return;
 
-        if (Unit* shooter = me->GetVehicleKit()->GetPassenger(0))
+        if (Unit* shooter = vehicle->GetPassenger(0))
         {
             _scoped = true;
             shooter->ChangeSeat(1);

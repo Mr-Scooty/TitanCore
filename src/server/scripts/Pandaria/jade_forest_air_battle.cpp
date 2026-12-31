@@ -120,6 +120,8 @@ namespace
     };
 
     Position const SkyfireDeck = { -654.2f, -1482.0f, 130.25f, 4.6f };
+    Position const SkyfireParachutes = { -666.8f, -1499.9f, 131.39f, 4.6f };
+    Position const HellscreamsFistDeck = { 3153.4f, -742.7f, 301.0f, 4.6f };
 
     void Fly(Creature* vehicle)
     {
@@ -195,6 +197,11 @@ struct npc_jade_gunner : public ScriptedAI
     }
 
     void OnCharmed(bool /*apply*/) override { }
+
+    void GetPassengerSavePosition(Player const* /*passenger*/, Position& position) const override
+    {
+        position = me->GetEntry() == NPC_GUNSHIP_TURRET ? HellscreamsFistDeck : SkyfireDeck;
+    }
 
     void PassengerBoarded(Unit* who, int8 /*seat*/, bool apply) override
     {
@@ -511,6 +518,11 @@ struct npc_jade_descent : public ScriptedAI
         Fly(me);
     }
 
+    void GetPassengerSavePosition(Player const* /*passenger*/, Position& position) const override
+    {
+        position = me->GetEntry() == NPC_PARACHUTE ? SkyfireParachutes : HellscreamsFistDeck;
+    }
+
     void PassengerBoarded(Unit* passenger, int8 /*seat*/, bool apply) override
     {
         if (!apply)
@@ -590,6 +602,20 @@ class player_jade_air_battle : public PlayerScript
 {
 public:
     player_jade_air_battle() : PlayerScript("player_jade_air_battle") { }
+
+    void OnLogin(Player* player, bool /*firstLogin*/) override
+    {
+        if (player->GetMapId() != 870 || player->GetVehicle())
+            return;
+
+        if (Needs(player, QUEST_ALLIANCE_LANDING))
+        {
+            player->RemoveAurasDueToSpell(SPELL_PARACHUTE_PACK);
+            player->RemoveAurasDueToSpell(SPELL_PARACHUTE);
+        }
+        else if (Needs(player, QUEST_HORDE_LANDING))
+            player->RemoveAurasDueToSpell(SPELL_ROPE);
+    }
 
     void OnQuestStatusChange(Player* player, uint32 quest) override
     {
