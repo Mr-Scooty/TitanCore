@@ -49,6 +49,20 @@ namespace JadeForest
         return nullptr;
     }
 
+    // Personal actors have a finite lifetime even if the owner teleports
+    // out in the middle of the scene.
+    inline TempSummon* Actor(Player* player, uint32 entry, Position const& position, uint32 lifetime, uint32 vehicle = 0)
+    {
+        TempSummon* actor = player->SummonCreature(entry, position, TEMPSUMMON_TIMED_DESPAWN, lifetime, vehicle, true);
+        if (actor)
+        {
+            actor->SetReactState(REACT_PASSIVE);
+            actor->SetUInt32Value(UNIT_NPC_FLAGS, 0);
+            actor->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        }
+        return actor;
+    }
+
     // The player's own event queue is cleared on logout. Resolve actors by
     // GUID when the event runs, as quest rewards can change their phase.
     class StoryEvent : public BasicEvent
@@ -72,6 +86,16 @@ namespace JadeForest
     inline void After(Player* player, uint32 delay, std::function<void(Player*)> action)
     {
         player->m_Events.AddEvent(new StoryEvent(player, std::move(action)), player->m_Events.CalculateTime(delay));
+    }
+
+    inline void Perform(Player* player, Creature* actor, uint32 delay, std::function<void(Player*, Creature*)> action)
+    {
+        if (actor)
+            After(player, delay, [guid = actor->GetGUID(), action = std::move(action)](Player* owner)
+            {
+                if (Creature* speaker = ObjectAccessor::GetCreature(*owner, guid))
+                    action(owner, speaker);
+            });
     }
 
     // Keep story dialogue and its voice-over local to the participant.

@@ -17,6 +17,7 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_pearlfin();
 void AddSC_jade_forest_jailbreak();
 void AddSC_jade_forest_slingtail();
 void AddSC_jade_forest_vanguard();
@@ -34,6 +35,7 @@ void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_pearlfin();
     AddSC_jade_forest_jailbreak();
     AddSC_jade_forest_slingtail();
     AddSC_jade_forest_vanguard();
