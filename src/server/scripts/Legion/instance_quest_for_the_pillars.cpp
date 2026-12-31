@@ -196,8 +196,10 @@ namespace
     Position const ToBalcony[] =
     {
         { 1850.0f, 2254.6f, 79.98f },
-        { 1855.3f, 2249.9f, 79.98f },
-        { 1862.4f, 2246.4f, 79.98f },
+        { 1852.4f, 2249.6f, 79.98f },
+        { 1855.3f, 2248.6f, 79.98f },
+        { 1862.4f, 2248.2f, 79.98f },
+        { 1865.8f, 2246.9f, 79.98f },
         { 1864.9f, 2241.7f, 79.98f },
         { 1865.8f, 2240.0f, 81.50f },
         { 1869.9f, 2232.3f, 85.80f },
@@ -589,13 +591,13 @@ public:
                 demon->SetVisible(true);
             Dialogue(CONVERSATION_WAY_CLEAR);
 
-            // Four files climb from the first landing and pile up below
-            // Khadgar's shield. Leave enough room for the player to return.
+            // Keep the files between the pillars on the first landing,
+            // then fan out below Khadgar's shield.
             for (uint32 row = 0; row < 5; ++row)
                 for (uint32 column = 0; column < 4; ++column)
                 {
-                    float offset = 2.6f * column - 3.9f;
-                    Position start(1788.7f - 1.8f * row, 2293.8f + 0.18f * row + offset, 66.8f, 6.18f);
+                    float file = float(column) - 1.5f;
+                    Position start(1788.7f - 1.8f * row, 2293.8f + 0.18f * row + 0.75f * file, 66.8f, 6.18f);
                     uint32 entry = (row + column) % 2 ? NPC_FELBLADE_SENTRY : NPC_RAGING_BERSERKER;
                     if (TempSummon* demon = instance->SummonCreature(entry, start, nullptr))
                     {
@@ -603,8 +605,8 @@ public:
                         Position const rush[] =
                         {
                             start,
-                            { 1789.6f, 2293.8f + offset, 66.8f },
-                            { 1806.0f - row * 1.8f, 2292.0f + offset + row * 0.18f, 78.0f - row * 1.2f }
+                            { 1789.6f, 2293.8f + 0.75f * file, 66.8f },
+                            { 1806.0f - row * 1.8f, 2292.0f + 2.6f * file + row * 0.18f, 78.0f - row * 1.2f }
                         };
                         demon->GetMotionMaster()->MoveSmoothPath(1, rush, std::size(rush), false);
                         demon->SetUInt32Value(UNIT_NPC_EMOTESTATE, EMOTE_STATE_READY2H);
