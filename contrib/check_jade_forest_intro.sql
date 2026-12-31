@@ -146,7 +146,13 @@ LEFT JOIN quest_request_items request ON request.ID = r.id
 WHERE q.ID IS NULL OR q.MinLevel <> 80
    OR COALESCE(TRIM(q.QuestDescription), '') = ''
    OR (r.id NOT IN (49846,49864) AND COALESCE(TRIM(reward.RewardText), '') = '')
-   OR (o.needs_items AND COALESCE(TRIM(request.CompletionText), '') = '')
+   -- Non-item quests with a progress greeting also use the request window.
+   OR ((o.needs_items OR r.id IN (
+        29548,29552,29556,29558,29559,29562,29694,29725,29726,29727,29730,29731,29733,29823,29824,
+        29827,29883,29894,29898,29899,29901,29903,29904,29905,29906,29922,29941,29943,29966,29967,
+        30069,30070,31121,31130,31134,31167,31732,31733,31734,31735,31737,31738,31739,31740,31741,
+        31742,31743,31744,31765,31766,31767,31768,31771,31773,31775,31776,31777,31778,31779))
+       AND COALESCE(TRIM(request.CompletionText), '') = '')
    OR q.AllowableRaces <> CASE r.faction WHEN 'A' THEN 824181837 WHEN 'H' THEN 234881970 ELSE 18446744073709551615 END
    OR q.MaxScalingLevel <> CASE WHEN r.id IN (49846,49852,49864,49866) THEN 255 ELSE 90 END
    OR COALESCE(a.PrevQuestID, 0) <> r.prev_id OR COALESCE(a.NextQuestID, 0) <> r.next_id
