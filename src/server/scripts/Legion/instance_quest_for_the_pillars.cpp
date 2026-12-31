@@ -214,6 +214,15 @@ namespace
     Position const OperaPortal = { 1888.09f, 2450.82f, 114.56f, 5.52f };
     Position const Library = { 1619.32f, 2374.25f, 232.01f, 5.38f };
 
+    void ChannelBeam(Creature* khadgar, Creature* target)
+    {
+        // Arcane Beam has a chain effect but no casting animation. Casting
+        // Arcane Channeling here would interrupt the beam.
+        khadgar->SetFacingToObject(target);
+        khadgar->SetUInt32Value(UNIT_NPC_EMOTESTATE, EMOTE_STATE_SPELL_CHANNEL_DIRECTED);
+        khadgar->CastSpell(target, SPELL_ARCANE_BEAM, true);
+    }
+
     bool HasMission(Player const* player)
     {
         return player && player->IsAlive() && player->GetQuestStatus(QUEST_HIDING_IN_THE_STACKS) == QUEST_STATUS_INCOMPLETE;
@@ -365,7 +374,10 @@ public:
 
                 mark->RemoveFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK);
                 if (Creature* khadgar = GetCreature(NPC_KHADGAR))
+                {
                     khadgar->InterruptNonMeleeSpells(false, SPELL_ARCANE_BEAM);
+                    khadgar->SetUInt32Value(UNIT_NPC_EMOTESTATE, EMOTE_ONESHOT_NONE);
+                }
                 mark->SetVisible(false);
                 if (Creature* left = instance->GetCreature(_leftMark))
                     left->SetVisible(false);
@@ -684,10 +696,7 @@ public:
                 case EVENT_HELP:
                     khadgar->Say(SAY_THESE_RUNES, player);
                     if (Creature* left = instance->GetCreature(_leftMark))
-                    {
-                        khadgar->SetFacingToObject(left);
-                        khadgar->CastSpell(left, SPELL_ARCANE_BEAM, true);
-                    }
+                        ChannelBeam(khadgar, left);
                     if (Creature* right = instance->GetCreature(_rightMark))
                     {
                         right->CastSpell(right, SPELL_ACTIVATION_RUNE, true);
@@ -739,8 +748,7 @@ public:
                 case EVENT_TRAP_SENTRY:
                     if (Creature* guard = GetCreature(NPC_BALCONY_PROTECTOR))
                     {
-                        khadgar->SetFacingToObject(guard);
-                        khadgar->CastSpell(guard, SPELL_ARCANE_BEAM, true);
+                        ChannelBeam(khadgar, guard);
                         guard->CastSpell(guard, SPELL_TRAP_SENTRY, true);
                     }
                     break;
