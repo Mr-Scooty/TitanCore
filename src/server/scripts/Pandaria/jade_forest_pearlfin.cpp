@@ -100,7 +100,7 @@ namespace
     {
         Position const path[] =
         {
-            { -158.0f, -2641.0f, 0.02f }, { -158.0f, -2619.0f, 0.02f }, { -162.0f, -2592.0f, 1.23f },
+            agent->GetPosition(), { -158.0f, -2641.0f, 0.02f }, { -158.0f, -2619.0f, 0.02f }, { -162.0f, -2592.0f, 1.23f },
             { -164.0f, -2578.0f, 1.86f }, { -160.0f, -2564.0f, 0.8f }, { -149.0f, -2551.0f, 1.03f }
         };
         agent->GetMotionMaster()->MoveSmoothPath(1, path, std::size(path));
@@ -142,7 +142,11 @@ namespace
         rogers->EnterVehicle(gyro, 0);
         Perform(player, gyro, 500, [](Player*, Creature* aircraft)
         {
-            Position const approach[] = { { -171.5f, -2613.0f, 18.0f }, { -166.0f, -2640.0f, 7.1f }, { -165.0f, -2654.0f, 0.65f } };
+            Position const approach[] =
+            {
+                aircraft->GetPosition(), { -171.5f, -2613.0f, 18.0f },
+                { -166.0f, -2640.0f, 7.1f }, { -165.0f, -2654.0f, 0.65f }
+            };
             aircraft->GetMotionMaster()->MoveSmoothPath(1, approach, std::size(approach), false, true);
         });
         Perform(player, rogers, 7900, [](Player*, Creature* admiral)
@@ -151,7 +155,7 @@ namespace
         });
         Perform(player, rogers, 8700, [](Player*, Creature* admiral)
         {
-            Position const walk[] = { { -160.0f, -2659.0f, 1.1f }, { -156.5f, -2661.9f, 1.13f } };
+            Position const walk[] = { admiral->GetPosition(), { -160.0f, -2659.0f, 1.1f }, { -156.5f, -2661.9f, 1.13f } };
             admiral->GetMotionMaster()->MoveSmoothPath(1, walk, std::size(walk), true);
         });
         Line(player, rogers, 67503, 11500);

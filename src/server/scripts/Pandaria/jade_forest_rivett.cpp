@@ -30,7 +30,7 @@ namespace
     // Out of the Dookin' Grounds, up the slope and back to the grill.
     Position const ToGrookinHill[] =
     {
-        { 1224.0f, -699.0f, 325.0f }, { 1224.0f, -678.0f, 326.1f },
+        { 1216.0f, -699.0f, 325.01f }, { 1224.0f, -699.0f, 325.0f }, { 1224.0f, -678.0f, 326.1f },
         { 1224.0f, -657.0f, 327.2f }, { 1224.0f, -645.0f, 327.3f },
         { 1224.0f, -636.0f, 328.4f }, { 1230.0f, -615.0f, 327.4f },
         { 1239.0f, -606.0f, 326.7f }, { 1257.0f, -588.0f, 331.4f },

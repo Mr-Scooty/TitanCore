@@ -53,6 +53,7 @@ namespace
     // Fly over the north slope, across the ridge and back along the Hozu camp.
     Position const Circuit[] =
     {
+        { }, // MoveSplineInit replaces the first point with the current position on every loop.
         { 2426.2f, -548.2f, 374.0f }, { 2404.4f, -579.5f, 379.5f },
         { 2402.8f, -624.2f, 384.5f }, { 2371.8f, -650.0f, 390.0f },
         { 2327.2f, -645.2f, 394.0f }, { 2282.8f, -611.9f, 395.0f },

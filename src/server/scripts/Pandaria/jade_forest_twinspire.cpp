@@ -399,14 +399,14 @@ struct npc_jade_return_flight : public PassiveAI
             me->SetSpeedRate(MOVE_FLIGHT, 4.0f);
             Position const path[] =
             {
-                { -81.4f, -1433.0f, 151.0f }, { -128.3f, -1409.0f, 166.0f },
+                me->GetPosition(), { -81.4f, -1433.0f, 151.0f }, { -128.3f, -1409.0f, 166.0f },
                 { -162.9f, -1452.4f, 174.0f }, { -195.7f, -1544.2f, 174.8f }
             };
             me->GetMotionMaster()->MoveSmoothPath(POINT_ATTACK, path, std::size(path), false, true);
         }
         else if (_stage == POINT_BAIL_OUT)
         {
-            Position const path[] = { { -226.1f, -1613.5f, 153.2f }, { -269.2f, -1711.9f, 133.8f } };
+            Position const path[] = { me->GetPosition(), { -226.1f, -1613.5f, 153.2f }, { -269.2f, -1711.9f, 133.8f } };
             me->GetMotionMaster()->MoveSmoothPath(POINT_BAIL_OUT, path, std::size(path), false, true);
         }
         else
@@ -420,7 +420,7 @@ struct npc_jade_return_flight : public PassiveAI
             me->SetSpeedRate(MOVE_FLIGHT, 1.65f);
             Position const path[] =
             {
-                { -285.8f, -1743.8f, 115.1f }, { -300.0f, -1762.6f, 93.0f },
+                me->GetPosition(), { -285.8f, -1743.8f, 115.1f }, { -300.0f, -1762.6f, 93.0f },
                 { -299.3f, -1775.0f, 61.75f }
             };
             me->GetMotionMaster()->MoveSmoothPath(POINT_LAND, path, std::size(path), false, true);

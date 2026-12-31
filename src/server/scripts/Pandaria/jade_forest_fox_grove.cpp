@@ -142,7 +142,7 @@ struct npc_jade_rell_report : public ReportAI
                     {
                         Position const path[] =
                         {
-                            { 293.0f, -2012.0f, 68.75f }, { 309.0f, -2011.0f, 67.47f },
+                            sully->GetPosition(), { 293.0f, -2012.0f, 68.75f }, { 309.0f, -2011.0f, 67.47f },
                             { 326.0f, -2014.0f, 63.0f }, { 335.0f, -2010.1f, 64.12f }
                         };
                         sully->GetMotionMaster()->MoveSmoothPath(1, path, std::size(path));

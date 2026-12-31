@@ -65,7 +65,7 @@ namespace
 
     Position const ToPlane[] =
     {
-        { 421.0f, -2029.0f, 49.18f }, { 409.0f, -2029.0f, 51.23f },
+        { 435.4f, -2033.2f, 49.46f }, { 421.0f, -2029.0f, 49.18f }, { 409.0f, -2029.0f, 51.23f },
         { 389.0f, -2029.0f, 54.58f }, { 375.5f, -2026.9f, 56.58f }
     };
     Position const Ambush[] =
@@ -222,7 +222,7 @@ struct npc_jade_riko_rescue : public ReportAI
                 break;
             case EVENT_FLEE:
                 Speak(player, NPC_RIKO, 54455);
-                me->GetMotionMaster()->MovePoint(3, ToPlane[0]);
+                me->GetMotionMaster()->MovePoint(3, ToPlane[1]);
                 _events.ScheduleEvent(EVENT_RETURN, 4300);
                 break;
             case EVENT_RETURN:

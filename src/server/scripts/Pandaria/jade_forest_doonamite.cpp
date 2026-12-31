@@ -345,7 +345,15 @@ struct npc_jade_skat_shooting : public PassiveAI
         Line(player, FindCompanion(player, NPC_LOADER), 55364, 900);
         if (Creature* shokia = FindCompanion(player, NPC_SHOKIA))
         {
-            shokia->GetMotionMaster()->MovePoint(1, 1365.0f, -571.0f, 339.7f);
+            // From the station the rock on the right blocks her line of fire.
+            Position const flank[] =
+            {
+                shokia->GetPosition(),
+                { 1366.0f, -562.0f, 341.61f },
+                { 1365.0f, -568.0f, 340.2f },
+                { 1359.0f, -578.0f, 339.68f }
+            };
+            shokia->GetMotionMaster()->MoveSmoothPath(1, flank, std::size(flank));
             Line(player, shokia, 55519, 4100);
         }
 
@@ -503,12 +511,18 @@ struct npc_jade_jinyu_tactician : public PassiveAI
         Creature* station = gunner->GetVehicleBase()->ToCreature();
         station->AI()->JustSummoned(me);
         float x = me->GetPositionX();
+        bool left = x < 1365.0f;
+        bool right = x > 1380.0f;
+        // Climb the bank, then keep the three lanes on either side of the
+        // obstacle in front of the station until they reach the ammunition.
         Position const path[] =
         {
-            { x, -623.0f, x < 1380.0f ? 338.6f : 337.8f },
-            { x, -612.0f, 338.5f },
+            me->GetPosition(),
+            { x, -629.0f, left ? 337.6f : right ? 336.7f : 338.4f },
+            { x, -623.0f, right ? 337.55f : 338.55f },
+            { x, -612.0f, right ? 337.6f : 338.7f },
             { 1370.0f + (x - 1370.0f) * 0.6f, -599.0f, 339.1f },
-            { 1370.0f + frand(-4.0f, 4.0f), -590.0f, 339.3f },
+            { left ? 1366.0f : right ? 1376.0f : 1369.0f, -590.0f, right ? 339.3f : 339.05f },
             { 1370.0f, -577.0f, 339.05f }
         };
         me->SetSpeed(MOVE_RUN, 3.7f);

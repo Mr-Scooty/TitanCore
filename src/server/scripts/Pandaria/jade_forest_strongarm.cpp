@@ -135,7 +135,19 @@ public:
         creature->SetUInt32Value(UNIT_NPC_EMOTESTATE, EMOTE_STATE_NONE);
         Talk(player, creature, creature->GetEntry() == NPC_CHILD ? urand(67201, 67208) : Responses[urand(0, 7)]);
         creature->SetWalk(false);
-        creature->GetMotionMaster()->MovePoint(1, creature->GetNearPosition(16.0f, 0.0f));
+        // Workers along the airstrip often face a crate or wall.
+        float away = creature->GetRelativeAngle(player) + float(M_PI);
+        Position exit = creature->GetFirstCollisionPosition(16.0f, away);
+        for (float offset : { float(M_PI_2), -float(M_PI_2) })
+        {
+            if (creature->GetExactDist2d(exit) >= 8.0f)
+                break;
+
+            Position side = creature->GetFirstCollisionPosition(16.0f, away + offset);
+            if (creature->GetExactDist2d(side) > creature->GetExactDist2d(exit))
+                exit = side;
+        }
+        creature->GetMotionMaster()->MovePoint(1, exit);
         creature->DespawnOrUnsummon(4000);
         player->KilledMonsterCredit(NPC_VOLUNTEER);
         return true;

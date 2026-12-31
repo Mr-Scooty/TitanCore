@@ -19,6 +19,7 @@
 #include "jade_forest.h"
 #include "MotionMaster.h"
 #include "ScriptedGossip.h"
+#include <algorithm>
 
 using namespace JadeForest;
 
@@ -47,13 +48,40 @@ namespace
         actor->DespawnOrUnsummon(duration);
     }
 
-    void LeaveCamp(Player* player, Creature* actor, float x, float y)
+    void LeaveCamp(Player* player, Creature* actor, float offset)
     {
-        Perform(player, actor, 32700, [x, y](Player*, Creature* runner)
+        Perform(player, actor, 32700, [offset](Player*, Creature* runner)
         {
             runner->SetWalk(false);
-            runner->GetMotionMaster()->MovePoint(1, x, y, 83.3f);
+            // Follow the curve of the road up the hill, keeping the three abreast.
+            Position const road[] =
+            {
+                runner->GetPosition(), { -33.0f + offset, -3156.0f, 86.25f }, { -28.0f + offset, -3162.0f, 88.45f },
+                { -24.0f + offset, -3169.0f, 89.42f }, { -20.0f + offset, -3174.0f, 89.3f },
+                { -13.0f + offset, -3181.0f, 88.73f }, { -6.0f + offset, -3187.0f, 87.6f }
+            };
+            runner->GetMotionMaster()->MoveSmoothPath(1, road, std::size(road));
         });
+    }
+
+    void MoveScout(Creature* scout, bool leave)
+    {
+        Position sully[] =
+        {
+            { -64.60f, -3147.84f, 82.06f }, { -59.5f, -3148.0f, 84.06f }, { -54.0f, -3148.8f, 85.82f },
+            { -49.0f, -3149.4f, 86.16f }, { -42.3f, -3149.8f, 86.2f }
+        };
+        Position amber[] =
+        {
+            { -66.6f, -3145.09f, 81.0f }, { -60.0f, -3145.9f, 83.79f }, { -54.0f, -3146.5f, 85.63f },
+            { -49.0f, -3147.2f, 86.16f }, { -44.8f, -3147.5f, 86.2f }
+        };
+        auto& path = scout->GetEntry() == NPC_SULLY ? sully : amber;
+        if (leave)
+            std::reverse(std::begin(path), std::end(path));
+
+        scout->SetWalk(false);
+        scout->GetMotionMaster()->MoveSmoothPath(leave ? 2 : 1, path, std::size(path));
     }
 
     void Scouts(Player* player)
@@ -66,10 +94,8 @@ namespace
 
         Prepare(sully, 52400);
         Prepare(amber, 51700);
-        sully->SetWalk(false);
-        amber->SetWalk(false);
-        sully->GetMotionMaster()->MovePoint(1, -42.3f, -3149.8f, 86.2f);
-        amber->GetMotionMaster()->MovePoint(1, -44.8f, -3147.5f, 86.2f);
+        MoveScout(sully, false);
+        MoveScout(amber, false);
         Perform(player, prince, 3600, [](Player* listener, Creature* anduin)
         {
             if (Creature* scout = FindCompanion(listener, NPC_SULLY))
@@ -107,12 +133,12 @@ namespace
         Line(player, amber, 55169, 38100);
         Perform(player, amber, 41200, [](Player*, Creature* scout)
         {
-            scout->GetMotionMaster()->MovePoint(2, -66.60f, -3145.09f, 81.0f);
+            MoveScout(scout, true);
         });
         Line(player, sully, 58214, 42300);
         Perform(player, sully, 44700, [](Player*, Creature* scout)
         {
-            scout->GetMotionMaster()->MovePoint(2, -64.60f, -3147.84f, 82.06f);
+            MoveScout(scout, true);
         });
     }
 
@@ -142,9 +168,9 @@ namespace
             listener->CastSpell(listener, SPELL_SUMMON_SCOUTS, true);
             After(listener, 250, Scouts);
         });
-        LeaveCamp(player, prince, 2.0f, -3150.0f);
-        LeaveCamp(player, lina, -1.0f, -3152.0f);
-        LeaveCamp(player, ren, -3.0f, -3149.0f);
+        LeaveCamp(player, prince, 0.0f);
+        LeaveCamp(player, lina, 1.5f);
+        LeaveCamp(player, ren, -1.5f);
     }
 }
 
