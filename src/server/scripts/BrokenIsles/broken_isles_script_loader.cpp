@@ -52,7 +52,7 @@ void AddSC_instance_secrets_of_ulduar();
 void AddSC_instance_quest_for_the_pillars();
 void AddSC_karazhan_library();
 
-void AddLegionScripts()
+void AddBrokenIslesScripts()
 {
     RegisterLegionModel(12843, 652526, "Transport_Alliance_Battleship.wmo");
     RegisterLegionModel(18022, 774028, "Transport_Alliance_Battleship_Sunken.wmo");

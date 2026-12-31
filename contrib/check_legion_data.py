@@ -17,7 +17,7 @@ TILES = {
     1579: [(28, 32), (29, 32)],
 }
 
-# Keep the fallback order in sync with legion_script_loader.cpp. Some older
+# Keep the fallback order in sync with broken_isles_script_loader.cpp. Some older
 # extractors exported these models without entering them in the object index.
 MODELS = {
     12843: ["Transport_Alliance_Battleship.wmo"],
