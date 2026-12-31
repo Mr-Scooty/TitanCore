@@ -31,6 +31,7 @@
 #include "Player.h"
 #include "QueryPackets.h"
 #include "Spell.h"
+#include "SpellAuraEffects.h"
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -38,6 +39,7 @@
 #include "Util.h"
 #include "World.h"
 #include "WorldPacket.h"
+#include <cmath>
 
 void WorldSession::HandleDismissCritter(WorldPackets::Pet::DismissCritter& packet)
 {
@@ -642,6 +644,22 @@ void WorldSession::HandlePetSpellAutocastOpcode(WorldPackets::Pet::PetSpellAutoc
     charmInfo->SetSpellAutocast(spellInfo, packet.AutocastEnabled);
 }
 
+// A vehicle channel with aura 48 (e.g. Full Autofire) puts only the channel
+// on the action bar. The client sends each aimed missile as a separate cast.
+static AuraEffect const* GetVehicleMissileTrigger(Unit* caster, uint32 missile)
+{
+    Spell const* channel = caster->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    if (!channel || channel->getState() != SPELL_STATE_CASTING || !caster->HasSpell(channel->GetSpellInfo()->Id))
+        return nullptr;
+
+    for (AuraEffect const* effect : caster->GetAuraEffectsByType(SPELL_AURA_48))
+        if (effect->GetSpellInfo() == channel->GetSpellInfo() && effect->GetCasterGUID() == caster->GetGUID() &&
+            effect->GetSpellEffectInfo()->TriggerSpell == missile && effect->GetPeriod() > 0)
+            return effect;
+
+    return nullptr;
+}
+
 void WorldSession::HandlePetCastSpellOpcode(WorldPackets::Spells::PetCastSpell& petCastSpell)
 {
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(petCastSpell.Cast.SpellID);
@@ -666,15 +684,51 @@ void WorldSession::HandlePetCastSpellOpcode(WorldPackets::Spells::PetCastSpell& 
         return;
     }
 
-    // do not cast not learned spells
-    if (!caster->HasSpell(spellInfo->Id) || spellInfo->IsPassive())
+    if (spellInfo->IsPassive())
         return;
 
-    SpellCastTargets targets(caster, petCastSpell.Cast);
+    SpellCastTargets targets;
+    AuraEffect const* trigger = nullptr;
+    TriggerCastFlags flags = TRIGGERED_NONE;
+    if (caster->HasSpell(spellInfo->Id))
+        targets = SpellCastTargets(caster, petCastSpell.Cast);
+    else
+    {
+        if (caster != _player->GetVehicleBase() || caster != _player->GetUnitBeingMoved() ||
+            !spellInfo->GetEffect(EFFECT_0) || spellInfo->GetEffect(EFFECT_0)->TargetA.GetTarget() != TARGET_DEST_TRAJ ||
+            spellInfo->Speed <= 0.0f)
+            return;
+
+        // Never let a late round, or two requests in one period, start a new
+        // cast. Acknowledge dropped rounds so the client retires the cast ID.
+        trigger = GetVehicleMissileTrigger(caster, spellInfo->Id);
+        auto const& aim = petCastSpell.Cast.Target;
+        float pitch = petCastSpell.Cast.MissileTrajectory.Pitch;
+        if (!trigger || caster->GetSpellHistory()->HasCooldown(spellInfo) ||
+            !aim.DstLocation || !aim.DstLocation->Transport.IsEmpty() || !aim.DstLocation->Location.IsPositionValid() ||
+            caster->GetExactDist(&aim.DstLocation->Location) > spellInfo->GetMaxRange() + caster->GetCombatReach() ||
+            !std::isfinite(pitch) || std::abs(pitch) >= M_PI_2)
+        {
+            WorldPackets::Spells::PetCastFailed failed;
+            failed.CastID = petCastSpell.Cast.CastID;
+            failed.SpellID = spellInfo->Id;
+            failed.Reason = SPELL_FAILED_DONT_REPORT;
+            SendPacket(failed.Write());
+            return;
+        }
+
+        // Only the aim comes from the client. Use the vehicle as the launch
+        // point and the missile speed from the spell data.
+        targets.SetSrc(caster->GetPosition());
+        targets.SetDst(aim.DstLocation->Location);
+        targets.SetPitch(pitch);
+        targets.SetSpeed(spellInfo->Speed);
+        flags = TriggerCastFlags(TRIGGERED_CAST_DIRECTLY | TRIGGERED_IGNORE_CAST_IN_PROGRESS);
+    }
 
     caster->ClearUnitState(UNIT_STATE_FOLLOW);
 
-    Spell* spell = new Spell(caster, spellInfo, TRIGGERED_NONE);
+    Spell* spell = new Spell(caster, spellInfo, flags);
     spell->m_fromClient = true;
     spell->m_misc.Raw.Data[0] = petCastSpell.Cast.Misc[0];
     spell->m_misc.Raw.Data[1] = petCastSpell.Cast.Misc[1];
@@ -701,7 +755,10 @@ void WorldSession::HandlePetCastSpellOpcode(WorldPackets::Spells::PetCastSpell& 
         spellPrepare.ServerCastID = spell->m_castId;
         SendPacket(spellPrepare.Write());
 
-        spell->prepare(&targets);
+        int32 period = trigger ? trigger->GetPeriod() : 0;
+        spell->prepare(&targets, trigger);
+        if (period)
+            caster->GetSpellHistory()->AddCooldown(spellInfo->Id, 0, Milliseconds(period));
     }
     else
     {

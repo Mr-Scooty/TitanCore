@@ -15,7 +15,6 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-
 #include "ScriptMgr.h"
 #include "jade_forest.h"
 #include "GameObject.h"
@@ -25,15 +24,12 @@
 #include "ObjectAccessor.h"
 #include "PhasingHandler.h"
 #include "ScriptedCreature.h"
-#include "SpellAuraEffects.h"
 #include "SpellMgr.h"
 #include "SpellScript.h"
 #include "TaskScheduler.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
-#include "VMapFactory.h"
 #include "World.h"
-#include <G3D/Vector3.h>
 
 using namespace JadeForest;
 
@@ -419,43 +415,6 @@ struct npc_jade_gunner : public ScriptedAI
         }
     }
 
-    void FireRound(AuraEffect const* effect)
-    {
-        if (me->GetEntry() != NPC_GUNSHIP_TURRET || !Needs(Rider(me), QUEST_PAINT_IT_RED))
-            return;
-
-        // Full Autofire channels on the gun itself. Sample the mover's aim on
-        // each round, so the player can sweep the fire across Thunder Hold.
-        float yaw = me->GetOrientation();
-        float pitch = me->m_movementInfo.pitch;
-        if (!std::isfinite(pitch) || !std::isfinite(yaw))
-            return;
-
-        G3D::Vector3 muzzle(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ() + 2.0f);
-        G3D::Vector3 aim(std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch));
-        float range = sSpellMgr->AssertSpellInfo(SPELL_SHREDDER_ROUND)->GetMaxRange();
-        G3D::Vector3 end = muzzle + aim * range;
-        uint32 terrain = PhasingHandler::GetTerrainMapId(me->GetPhaseShift(), me->GetMap(), muzzle.x, muzzle.y);
-        VMAP::VMapFactory::createOrGetVMapManager()->getObjectHitPos(terrain, muzzle.x, muzzle.y, muzzle.z,
-            end.x, end.y, end.z, end.x, end.y, end.z, 0.0f);
-        me->GetMap()->getObjectHitPos(me->GetPhaseShift(), muzzle.x, muzzle.y, muzzle.z,
-            end.x, end.y, end.z, end.x, end.y, end.z, 0.0f);
-
-        // A direct hit on a soldier or cannon can precede the deck impact.
-        range = (end - muzzle).length();
-        for (ObjectGuid const& guid : _targets)
-            if (Creature* actor = ObjectAccessor::GetCreature(*me, guid))
-            {
-                G3D::Vector3 offset = G3D::Vector3(actor->GetPositionX(), actor->GetPositionY(), actor->GetPositionZ() + 1.0f) - muzzle;
-                float along = aim.dot(offset);
-                if (along > 0.0f && along < range && (offset - aim * along).squaredLength() < 2.25f)
-                    range = along;
-            }
-
-        end = muzzle + aim * range;
-        me->CastSpell(end.x, end.y, end.z, SPELL_SHREDDER_ROUND, true, nullptr, effect);
-    }
-
     void Strike(Player* player, WorldLocation const& impact)
     {
         bool horde = me->GetEntry() == NPC_GUNSHIP_TURRET;
@@ -590,35 +549,6 @@ private:
     TaskScheduler _scheduler;
     Run _run = Run::Base;
     uint32 _check = 1500;
-};
-
-// 130163 - Full Autofire uses aura 48 with a 150 ms period in 7.3.5.
-class spell_jade_full_autofire : public AuraScript
-{
-    PrepareAuraScript(spell_jade_full_autofire);
-
-    bool Validate(SpellInfo const* info) override
-    {
-        return ValidateSpellInfo({ SPELL_SHREDDER_ROUND }) && info->GetEffect(EFFECT_0)->TriggerSpell == SPELL_SHREDDER_ROUND;
-    }
-
-    void CalculatePeriod(AuraEffect const* /*effect*/, bool& periodic, int32& /*period*/)
-    {
-        periodic = true;
-    }
-
-    void HandleTick(AuraEffect const* effect)
-    {
-        if (Creature* gun = GetTarget()->ToCreature())
-            if (auto* ai = CAST_AI(npc_jade_gunner, gun->AI()))
-                ai->FireRound(effect);
-    }
-
-    void Register() override
-    {
-        DoEffectCalcPeriodic += AuraEffectCalcPeriodicFn(spell_jade_full_autofire::CalculatePeriod, EFFECT_0, SPELL_AURA_48);
-        OnEffectPeriodic += AuraEffectPeriodicFn(spell_jade_full_autofire::HandleTick, EFFECT_0, SPELL_AURA_48);
-    }
 };
 
 class spell_jade_bombardment : public SpellScript
@@ -833,7 +763,6 @@ void AddSC_jade_forest_air_battle()
     new player_jade_air_battle();
     RegisterCreatureAI(npc_jade_board_gun);
     RegisterCreatureAI(npc_jade_gunner);
-    RegisterAuraScript(spell_jade_full_autofire);
     RegisterSpellScript(spell_jade_bombardment);
     new go_jade_disembark();
     RegisterCreatureAI(npc_jade_descent);

@@ -331,7 +331,6 @@ WITH spells (spell, script) AS
     UNION ALL SELECT 124390, 'spell_jade_scent_of_blood'
     UNION ALL SELECT 129586, 'spell_jade_fireworks_launcher'
     UNION ALL SELECT 130162, 'spell_jade_bombardment'
-    UNION ALL SELECT 130163, 'spell_jade_full_autofire'
     UNION ALL SELECT 130373, 'spell_jade_call_airstrike'
     UNION ALL SELECT 130396, 'spell_jade_bombardment'
     UNION ALL SELECT 130415, 'spell_jade_signal_flare'
