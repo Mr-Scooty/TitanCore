@@ -80,7 +80,8 @@ namespace JadeReports
         uint32 _quest;
         ObjectGuid _listener;
         SummonList _actors;
-        uint32 _wait = 0;
+        uint32 _reportDuration = 0;
+        uint32 _withoutPassenger = 0;
         bool _finished = false;
     };
 }

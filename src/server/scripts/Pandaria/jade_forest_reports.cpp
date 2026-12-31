@@ -125,11 +125,15 @@ namespace JadeReports
         if (_finished)
             return;
 
-        _wait += diff;
+        _reportDuration += diff;
         Player* player = ObjectAccessor::GetPlayer(*me, _listener);
         if (!player || player->GetVehicleBase() != me)
         {
-            if (_wait >= 5000)
+            // A nearby player can update this vehicle between ChangeSeat and
+            // the rider's queued join event. Count consecutive time without
+            // a passenger, even when the report is already well underway.
+            _withoutPassenger += diff;
+            if (_withoutPassenger >= 5000)
             {
                 ClearActors();
                 me->DespawnOrUnsummon();
@@ -137,7 +141,8 @@ namespace JadeReports
             return;
         }
 
-        if (_wait > 600000 || player->GetQuestStatus(_quest) == QUEST_STATUS_NONE || !me->IsAlive())
+        _withoutPassenger = 0;
+        if (_reportDuration > 600000 || player->GetQuestStatus(_quest) == QUEST_STATUS_NONE || !me->IsAlive())
         {
             Return(player);
             return;
