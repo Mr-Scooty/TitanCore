@@ -84,9 +84,14 @@ namespace
         { 692.000f, 2068.000f, 42.134f },
         { 737.333f, 2070.667f, 55.229f },
         { 760.000f, 2072.000f, 59.526f },
-        { 770.353f, 2083.294f, 61.229f },
-        { 780.706f, 2094.588f, 66.085f },
-        { 804.000f, 2120.000f, 71.812f }
+        { 774.000f, 2082.000f, 61.321f },
+        { 780.000f, 2089.000f, 64.607f },
+        { 786.000f, 2097.000f, 66.449f },
+        { 793.000f, 2106.000f, 68.048f },
+        { 802.000f, 2120.000f, 71.494f },
+        { 807.000f, 2136.000f, 77.249f },
+        { 811.000f, 2150.000f, 82.465f },
+        { 816.000f, 2172.000f, 86.084f }
     };
 
     Position const DownToVarian[] =
@@ -94,10 +99,11 @@ namespace
         { 816.000f, 2172.000f, 86.084f },
         { 833.231f, 2191.385f, 85.569f },
         { 848.000f, 2208.000f, 79.994f },
-        { 863.652f, 2239.304f, 70.469f },
-        { 865.391f, 2242.783f, 72.045f },
-        { 867.130f, 2246.261f, 69.487f },
-        { 888.000f, 2288.000f, 61.711f },
+        { 856.000f, 2225.000f, 75.091f },
+        { 868.000f, 2242.000f, 69.212f },
+        { 878.000f, 2257.000f, 67.326f },
+        { 885.000f, 2270.000f, 65.184f },
+        { 892.000f, 2284.000f, 61.566f },
         { 898.000f, 2298.000f, 58.246f },
         { 908.000f, 2308.000f, 56.788f },
         { 908.000f, 2324.000f, 55.857f },
@@ -116,7 +122,9 @@ namespace
 
     Position const ToTheCrusade[] =
     {
-        { 1161.000f, 2451.000f, 33.528f },
+        { 1116.000f, 2480.000f, 38.116f },
+        { 1140.000f, 2461.000f, 34.408f },
+        { 1153.000f, 2448.000f, 33.163f },
         { 1157.870f, 2416.565f, 32.591f },
         { 1155.000f, 2385.000f, 27.645f },
         { 1128.120f, 2353.080f, 20.971f },
@@ -135,10 +143,15 @@ namespace
         { 1424.358f, 2095.994f, 35.809f },
         { 1426.990f, 2087.388f, 37.209f },
         { 1428.744f, 2081.650f, 37.609f },
-        { 1431.359f, 2067.006f, 37.224f },
-        { 1434.496f, 2049.433f, 34.739f },
-        { 1446.000f, 1985.000f, 28.356f },
-        { 1444.286f, 1980.143f, 26.097f },
+        { 1427.000f, 2074.000f, 37.132f },
+        { 1426.000f, 2061.000f, 34.480f },
+        { 1423.000f, 2048.000f, 30.396f },
+        { 1422.000f, 2038.000f, 28.465f },
+        { 1422.000f, 2024.000f, 26.966f },
+        { 1423.000f, 2020.000f, 25.871f },
+        { 1425.000f, 2000.000f, 26.076f },
+        { 1431.000f, 1986.000f, 26.076f },
+        { 1437.000f, 1975.000f, 26.217f },
         { 1440.000f, 1968.000f, 27.063f },
         { 1491.000f, 1917.000f, 35.472f },
         { 1503.000f, 1896.000f, 38.407f },
@@ -167,9 +180,11 @@ namespace
     Position const ToTheTomb[] =
     {
         { 1548.227f, 1752.767f, 52.564f },
-        { 1561.295f, 1746.859f, 57.387f },
-        { 1583.467f, 1736.836f, 73.987f },
-        { 1590.614f, 1733.334f, 76.783f },
+        { 1557.000f, 1751.000f, 55.141f },
+        { 1568.000f, 1749.000f, 60.684f },
+        { 1577.000f, 1747.000f, 65.527f },
+        { 1586.000f, 1744.000f, 70.723f },
+        { 1594.000f, 1738.000f, 75.427f },
         { 1600.000f, 1728.000f, 77.375f },
         { 1612.035f, 1706.058f, 77.443f }
     };
@@ -183,7 +198,7 @@ namespace
         { 1447.389f, 1700.865f, 41.380f },
         { 1455.990f, 1692.498f, 46.150f },
         { 1464.592f, 1684.131f, 49.180f },
-        { 1473.194f, 1675.764f, 50.150f },
+        { 1473.194f, 1675.764f, 51.940f },
         { 1475.000f, 1660.000f, 56.400f },
         { 1472.800f, 1611.700f, 71.200f },
         { 1469.800f, 1549.200f, 88.100f },
@@ -685,81 +700,60 @@ public:
             leader->DoNotReacquireTarget();
         }
 
-        static void FollowPath(Creature* actor, Position* path, std::size_t length, bool regroup)
-        {
-            Halt(actor);
-            if (regroup)
-                actor->NearTeleportTo(path[0]);
-            else
-                path[0] = actor->GetPosition();
-            actor->SetHomePosition(path[length - 1]);
-            SoldierAI::ProtectMarch(actor, true);
-            actor->GetMotionMaster()->MoveSmoothPath(SoldierAI::PointMarch, path, length);
-        }
-
         template<std::size_t N>
-        void March(Creature* leader, Position const (&route)[N], float offset, bool regroup = false, float row = 0.0f)
+        void March(Creature* actor, Position const (&route)[N], float column, float behind = 0.0f)
         {
-            if (!leader)
+            if (!actor)
                 return;
 
+            // Offset each file perpendicular to the march. A fixed offset
+            // on the map would move the outer files off the sides of the ice.
             std::array<Position, N> path;
             for (std::size_t i = 0; i < N; ++i)
             {
+                float angle = route[i ? i - 1 : i].GetAngle(route[i + 1 < N ? i + 1 : i]);
                 path[i] = route[i];
-                path[i].m_positionY += offset;
-                path[i].m_positionX += row;
+                path[i].m_positionX -= column * std::sin(angle);
+                path[i].m_positionY += column * std::cos(angle);
             }
 
-            FollowPath(leader, path.data(), N, regroup);
+            // Stop each row behind the leaders. If a rank falls on the
+            // ramp, interpolate its height as well as its position.
+            std::size_t end = N - 1;
+            while (end > 1 && behind > 0.0f)
+            {
+                Position& to = path[end];
+                Position const& from = path[end - 1];
+                float distance = from.GetExactDist(to);
+                if (distance > behind + 0.1f)
+                {
+                    float t = behind / distance;
+                    to.m_positionX += t * (from.m_positionX - to.m_positionX);
+                    to.m_positionY += t * (from.m_positionY - to.m_positionY);
+                    to.m_positionZ += t * (from.m_positionZ - to.m_positionZ);
+                    break;
+                }
+                behind = std::max(0.0f, behind - distance);
+                --end;
+            }
+
+            Halt(actor);
+            path[0] = actor->GetPosition();
+            actor->SetHomePosition(path[end]);
+            SoldierAI::ProtectMarch(actor, true);
+            actor->GetMotionMaster()->MoveSmoothPath(SoldierAI::PointMarch, path.data(), end + 1);
         }
 
         template<std::size_t N>
-        void MarchTroops(Position const (&route)[N], bool regroup = false)
+        void MarchTroops(Position const (&route)[N])
         {
             uint32 index = 0;
             for (ObjectGuid const& guid : _troops)
-            {
-                Creature* soldier = instance->GetCreature(guid);
-                if (!soldier)
-                    continue;
-
-                // Five abreast, using the local direction of the path. A
-                // constant map offset would take them off the sides of the ice.
-                float column = 1.5f * (index % 5) - 3.0f;
-                float behind = 1.8f * (1 + index / 5);
-                ++index;
-                std::array<Position, N> path;
-                for (std::size_t i = 0; i < N; ++i)
+                if (Creature* soldier = instance->GetCreature(guid))
                 {
-                    float angle = route[i ? i - 1 : i].GetAngle(route[i + 1 < N ? i + 1 : i]);
-                    path[i] = route[i];
-                    path[i].m_positionX -= column * std::sin(angle);
-                    path[i].m_positionY += column * std::cos(angle);
+                    March(soldier, route, 1.5f * (index % 5) - 3.0f, 1.8f * (1 + index / 5));
+                    ++index;
                 }
-
-                // Stop each row behind the leaders. If a rank falls on the
-                // ramp, interpolate its height as well as its position.
-                std::size_t end = N - 1;
-                while (end > 1)
-                {
-                    Position& to = path[end];
-                    Position const& from = path[end - 1];
-                    float distance = from.GetExactDist(to);
-                    if (distance > behind + 0.1f)
-                    {
-                        float t = behind / distance;
-                        to.m_positionX += t * (from.m_positionX - to.m_positionX);
-                        to.m_positionY += t * (from.m_positionY - to.m_positionY);
-                        to.m_positionZ += t * (from.m_positionZ - to.m_positionZ);
-                        break;
-                    }
-                    behind = std::max(0.0f, behind - distance);
-                    --end;
-                }
-
-                FollowPath(soldier, path.data(), end + 1, regroup);
-            }
         }
 
         void RallyTroops()
@@ -1124,9 +1118,9 @@ public:
                     break;
                 case EVENT_DESCEND:
                     Dialogue(CONVERSATION_ADVANCE);
-                    March(GetCreature(NPC_GENN), DownToVarian, 0.0f, true);
-                    March(GetCreature(NPC_JAINA), DownToVarian, 2.0f, true);
-                    MarchTroops(DownToVarian, true);
+                    March(GetCreature(NPC_GENN), DownToVarian, 0.0f);
+                    March(GetCreature(NPC_JAINA), DownToVarian, 2.0f);
+                    MarchTroops(DownToVarian);
                     _story.ScheduleEvent(EVENT_BOMBARDMENT, 3000);
                     break;
                 case EVENT_BOMBARDMENT:
@@ -1199,7 +1193,7 @@ public:
                     uint32 index = 0;
                     for (ObjectGuid const& guid : _horde)
                     {
-                        March(instance->GetCreature(guid), HordeCrossing, 1.5f * (index % 5) - 3.0f, false, 2.0f * (index / 5) - 3.0f);
+                        March(instance->GetCreature(guid), HordeCrossing, 1.5f * (index % 5) - 3.0f, 2.0f * (index / 5));
                         ++index;
                     }
                     _story.ScheduleEvent(EVENT_DEFEND_RIDGE, 67500);
