@@ -17,6 +17,7 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_kittitata();
 void AddSC_jade_forest_family();
 void AddSC_jade_forest_bones();
 void AddSC_jade_forest_lesson();
@@ -54,6 +55,7 @@ void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_kittitata();
     AddSC_jade_forest_family();
     AddSC_jade_forest_bones();
     AddSC_jade_forest_lesson();
