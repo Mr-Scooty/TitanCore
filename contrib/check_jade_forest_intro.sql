@@ -241,6 +241,31 @@ SELECT 'Missing vehicle or AI binding' AS problem, v.entry, v.script
 FROM vehicles v LEFT JOIN creature_template t ON t.entry = v.entry
 WHERE t.entry IS NULL OR t.VehicleId <> v.vehicle_id OR t.ScriptName <> v.script;
 
+-- The gunner approaches the two powder piles on the east side of the ship.
+SELECT 'Stygian Scar missing or misaligned' AS problem, 215562 AS entry
+WHERE NOT EXISTS (
+    SELECT 1 FROM gameobject WHERE guid = 304069 AND id = 215562 AND map = 870 AND PhaseID = 816
+    AND ABS(position_x + 979) < 0.1 AND ABS(position_y + 1471) < 0.1 AND ABS(position_z + 3.05) < 0.1
+    AND ABS(orientation) < 0.01 AND ABS(rotation2) < 0.01 AND ABS(rotation3 - 1) < 0.01
+);
+
+-- The vehicle alone is insufficient if its passenger cannot use the quest spells.
+WITH actions (entry, slot1, slot2, slot3, slot4) AS
+(
+    SELECT 55286, 104005, 0, 0, 0
+    UNION ALL SELECT 55335, 103693, 103695, 103696, 0
+    UNION ALL SELECT 55676, 104463, 104527, 0, 0
+    UNION ALL SELECT 55680, 104380, 0, 0, 0
+    UNION ALL SELECT 55686, 0, 0, 104718, 104717
+    UNION ALL SELECT 56268, 105114, 105115, 0, 0
+    UNION ALL SELECT 56570, 106323, 0, 0, 0
+    UNION ALL SELECT 66183, 130163, 0, 0, 0
+    UNION ALL SELECT 66299, 130396, 0, 0, 0
+)
+SELECT 'Incorrect vehicle action bar' AS problem, a.entry
+FROM actions a LEFT JOIN creature_template t ON t.entry = a.entry
+WHERE t.entry IS NULL OR t.spell1 <> a.slot1 OR t.spell2 <> a.slot2 OR t.spell3 <> a.slot3 OR t.spell4 <> a.slot4;
+
 -- Spell bindings include the two assignment rewards, combat vehicles and quest items.
 WITH spells (spell, script) AS
 (
@@ -299,13 +324,14 @@ WITH spells (spell, script) AS
     UNION ALL SELECT 124001, 'spell_jade_hozen_slayer'
     UNION ALL SELECT 124390, 'spell_jade_scent_of_blood'
     UNION ALL SELECT 129586, 'spell_jade_fireworks_launcher'
+    UNION ALL SELECT 130162, 'spell_jade_bombardment'
+    UNION ALL SELECT 130163, 'spell_jade_full_autofire'
     UNION ALL SELECT 130373, 'spell_jade_call_airstrike'
     UNION ALL SELECT 130396, 'spell_jade_bombardment'
     UNION ALL SELECT 130415, 'spell_jade_signal_flare'
     UNION ALL SELECT 130469, 'spell_jade_signal_flare'
     UNION ALL SELECT 130546, 'spell_jade_signal_flare'
     UNION ALL SELECT 130871, 'spell_jade_signal_flare'
-    UNION ALL SELECT 130973, 'spell_jade_bombardment'
     UNION ALL SELECT 259058, 'spell_pandaria_assignment'
     UNION ALL SELECT 259080, 'spell_pandaria_assignment'
 )

@@ -19,14 +19,21 @@
 #include "ScriptMgr.h"
 #include "jade_forest.h"
 #include "GameObject.h"
+#include "GameObjectModel.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "ObjectAccessor.h"
+#include "PhasingHandler.h"
 #include "ScriptedCreature.h"
+#include "SpellAuraEffects.h"
+#include "SpellMgr.h"
 #include "SpellScript.h"
 #include "TaskScheduler.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
+#include "VMapFactory.h"
+#include "World.h"
+#include <G3D/Vector3.h>
 
 using namespace JadeForest;
 
@@ -39,6 +46,9 @@ namespace
         QUEST_PAINT_IT_RED        = 31765,
         QUEST_HORDE_LANDING       = 31766
     };
+
+    // Only the three idle, clickable gun emplacements use this phase.
+    constexpr uint32 PHASE_GUNSHIP_EMPLACEMENTS = 817;
 
     enum Creatures
     {
@@ -68,8 +78,12 @@ namespace
 
     enum Spells
     {
+        SPELL_SHREDDER_ROUND     = 130162,
         SPELL_EXPLOSION          = 130423,
         SPELL_SHIP_EXPLOSION     = 130502,
+        SPELL_SHIP_EXPLOSION_2   = 130532,
+        SPELL_SHIP_EXPLOSION_3   = 130533,
+        SPELL_SHIP_EXPLOSION_4   = 131189,
         SPELL_PARACHUTE_PACK     = 131129,
         SPELL_PARACHUTE          = 131372,
         SPELL_ROPE               = 130970
@@ -113,13 +127,28 @@ namespace
 
     Position const Patrol[] =
     {
+        // The first two points are only needed for takeoff. Subsequent laps
+        // start over the water, where the spline replaces the initial vertex.
+        { -653.6f, -1482.5f, 130.5f }, { -649.0f, -1519.0f, 145.0f },
         { -612.0f, -1544.0f, 90.0f }, { -536.0f, -1631.0f, 77.0f },
         { -581.0f, -1751.0f, 68.0f }, { -720.0f, -1769.0f, 78.0f },
         { -830.0f, -1711.0f, 79.0f }, { -797.0f, -1582.0f, 71.0f },
         { -690.0f, -1550.0f, 81.0f }
     };
 
-    Position const SkyfireDeck = { -654.2f, -1482.0f, 130.25f, 4.6f };
+    Position const ReaperPowder[] =
+    {
+        { -976.0f, -1599.0f, 10.6f }, { -974.0f, -1599.0f, 10.6f }, { -976.0f, -1601.0f, 10.4f },
+        { -964.0f, -1652.0f, 20.8f }, { -962.0f, -1652.0f, 20.3f }, { -964.0f, -1650.0f, 20.8f }
+    };
+
+    Position const ScarPowder[] =
+    {
+        { -976.0f, -1500.0f, 9.4f }, { -976.0f, -1502.0f, 9.7f }, { -978.0f, -1500.0f, 9.4f },
+        { -974.0f, -1439.0f, 18.9f }, { -974.0f, -1437.0f, 18.7f }, { -976.0f, -1437.0f, 18.3f }
+    };
+
+    Position const SkyfireDeck = { -656.8f, -1482.4f, 130.25f, 0.0f };
     Position const SkyfireParachutes = { -666.8f, -1499.9f, 131.39f, 4.6f };
     Position const HellscreamsFistDeck = { 3153.4f, -742.7f, 301.0f, 4.6f };
 
@@ -200,7 +229,7 @@ struct npc_jade_gunner : public ScriptedAI
 
     void GetPassengerSavePosition(Player const* /*passenger*/, Position& position) const override
     {
-        position = me->GetEntry() == NPC_GUNSHIP_TURRET ? HellscreamsFistDeck : SkyfireDeck;
+        position = _deck;
     }
 
     void PassengerBoarded(Unit* who, int8 /*seat*/, bool apply) override
@@ -213,37 +242,47 @@ struct npc_jade_gunner : public ScriptedAI
         {
             _scheduler.CancelAll();
             ClearTargets();
-            if (Unit* aircraft = me->GetVehicleBase())
-            {
-                if (player->IsAlive() && player->IsInWorld() && !player->IsBeingTeleported() && player->GetMapId() == 870)
-                    After(player, 100, [](Player* pilot)
+            if (player->IsAlive() && player->IsInWorld() && !player->IsBeingTeleported() && player->GetMapId() == 870)
+                After(player, 100, [deck = _deck, gunship = me->GetEntry() == NPC_GUNSHIP_TURRET](Player* pilot)
+                {
+                    if (pilot->IsAlive() && !pilot->GetVehicle() && !pilot->IsBeingTeleported() && pilot->GetMapId() == 870)
                     {
-                        if (pilot->IsAlive() && !pilot->GetVehicle())
-                            pilot->NearTeleportTo(SkyfireDeck);
-                    });
+                        if (gunship)
+                            PhasingHandler::OnAreaChange(pilot);
+                        pilot->NearTeleportTo(deck);
+                    }
+                });
+            if (Unit* aircraft = me->GetVehicleBase())
                 aircraft->ToCreature()->DespawnOrUnsummon(500);
-            }
             me->DespawnOrUnsummon(100);
             return;
         }
 
         if (me->GetEntry() == NPC_GUNSHIP_TURRET)
         {
+            // Stand behind the particular gun the player used.
+            _deck = me->GetPosition();
+            _deck.m_positionX -= 3.0f * std::cos(_deck.GetOrientation());
+            _deck.m_positionY -= 3.0f * std::sin(_deck.GetOrientation());
+            PhasingHandler::RemovePhase(player, PHASE_GUNSHIP_EMPLACEMENTS, true);
             Speak(player, NPC_NAZGRIM, 68804);
             SpawnField(player, ThunderHold, NPC_CANNON);
             SpawnField(player, ThunderHoldReinforcements, NPC_SOLDIER);
         }
         else
         {
-            Speak(player, NPC_SULLY, 68005);
-            QueueLine(3, NPC_RELL, 68006);
-            QueueLine(7, NPC_ROGERS, 68007);
-            QueueLine(10, NPC_RELL, 68008);
+            if (NextRun(player) == Run::Base)
+            {
+                Speak(player, NPC_SULLY, 68005);
+                QueueLine(3, NPC_RELL, 68006);
+                QueueLine(7, NPC_ROGERS, 68007);
+                QueueLine(10, NPC_RELL, 68008);
+            }
             // The aircraft and its gun board on separate vehicle events.
             _scheduler.Schedule(Milliseconds(500), [this](TaskContext)
             {
                 if (Player* pilot = Rider(me))
-                    EnterRun(pilot, NextRun(pilot));
+                    EnterRun(pilot, NextRun(pilot), true);
             });
         }
     }
@@ -294,7 +333,7 @@ struct npc_jade_gunner : public ScriptedAI
             {
                 Position dest = pos;
                 float angle = i * M_PI / 4.0f;
-                float distance = i % 2 ? 6.0f : 4.0f;
+                float distance = horde ? (i % 2 ? 4.0f : 3.0f) : (i % 2 ? 6.0f : 4.0f);
                 dest.m_positionX += distance * std::cos(angle);
                 dest.m_positionY += distance * std::sin(angle);
                 dest.SetOrientation(angle);
@@ -320,7 +359,22 @@ struct npc_jade_gunner : public ScriptedAI
         return Run::Return;
     }
 
-    void EnterRun(Player* player, Run run)
+    // The pilot sets the centre of the turret's firing arc. Approach each
+    // ship broadside, even when resuming directly from the Skyfire.
+    void ApproachShip(Unit* aircraft, Run run, bool fromDeck)
+    {
+        float y = run == Run::Reaper ? -1622.0f : -1471.0f;
+        std::vector<Position> path = { aircraft->GetPosition() };
+        if (fromDeck)
+            path.emplace_back(-723.0f, -1480.0f, 172.0f);
+        else if (run == Run::Scar)
+            path.emplace_back(-855.0f, -1540.0f, 98.0f);
+        path.emplace_back(-842.0f, y, 90.0f);
+        path.emplace_back(-885.0f, y, 74.0f);
+        aircraft->GetMotionMaster()->MoveSmoothPath(run == Run::Reaper ? 2 : 3, path.data(), path.size(), false, true);
+    }
+
+    void EnterRun(Player* player, Run run, bool fromDeck = false)
     {
         Unit* aircraft = me->GetVehicleBase();
         if (!aircraft)
@@ -337,16 +391,16 @@ struct npc_jade_gunner : public ScriptedAI
             case Run::Reaper:
                 Speak(player, NPC_ROGERS, 68012);
                 QueueLine(2, NPC_RELL, 68010);
-                AddTarget(player, NPC_REAPER_EXPLOSIVES, { -976.0f, -1599.0f, 10.8f });
-                AddTarget(player, NPC_REAPER_EXPLOSIVES, { -967.0f, -1645.0f, 17.9f });
-                aircraft->GetMotionMaster()->MovePoint(2, -894.0f, -1628.0f, 72.0f, false);
+                for (Position const& barrel : ReaperPowder)
+                    AddTarget(player, NPC_REAPER_EXPLOSIVES, barrel);
+                ApproachShip(aircraft, run, fromDeck);
                 break;
             case Run::Scar:
                 Speak(player, NPC_RELL, 68011);
                 QueueLine(2, NPC_ROGERS, 68019);
-                AddTarget(player, NPC_SCAR_EXPLOSIVES, { -979.0f, -1492.0f, 8.0f });
-                AddTarget(player, NPC_SCAR_EXPLOSIVES, { -979.0f, -1450.0f, 8.0f });
-                aircraft->GetMotionMaster()->MovePoint(3, -897.0f, -1464.0f, 76.0f, false);
+                for (Position const& barrel : ScarPowder)
+                    AddTarget(player, NPC_SCAR_EXPLOSIVES, barrel);
+                ApproachShip(aircraft, run, fromDeck);
                 break;
             case Run::Return:
             {
@@ -354,11 +408,52 @@ struct npc_jade_gunner : public ScriptedAI
                 QueueLine(2, NPC_ROGERS, 68014);
                 QueueLine(5, NPC_RELL, 68015);
                 QueueLine(9, NPC_ROGERS, 68020);
-                Position const path[] = { { -817.0f, -1430.0f, 127.0f }, { -708.0f, -1441.0f, 148.0f }, SkyfireDeck };
+                Position const path[] =
+                {
+                    aircraft->GetPosition(), { -817.0f, -1430.0f, 148.0f }, { -733.0f, -1445.0f, 173.0f },
+                    { -678.0f, -1478.0f, 151.0f }, { -657.0f, -1482.0f, 135.0f }
+                };
                 aircraft->GetMotionMaster()->MoveSmoothPath(4, path, std::size(path), false, true);
                 break;
             }
         }
+    }
+
+    void FireRound(AuraEffect const* effect)
+    {
+        if (me->GetEntry() != NPC_GUNSHIP_TURRET || !Needs(Rider(me), QUEST_PAINT_IT_RED))
+            return;
+
+        // Full Autofire channels on the gun itself. Sample the mover's aim on
+        // each round, so the player can sweep the fire across Thunder Hold.
+        float yaw = me->GetOrientation();
+        float pitch = me->m_movementInfo.pitch;
+        if (!std::isfinite(pitch) || !std::isfinite(yaw))
+            return;
+
+        G3D::Vector3 muzzle(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ() + 2.0f);
+        G3D::Vector3 aim(std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch));
+        float range = sSpellMgr->AssertSpellInfo(SPELL_SHREDDER_ROUND)->GetMaxRange();
+        G3D::Vector3 end = muzzle + aim * range;
+        uint32 terrain = PhasingHandler::GetTerrainMapId(me->GetPhaseShift(), me->GetMap(), muzzle.x, muzzle.y);
+        VMAP::VMapFactory::createOrGetVMapManager()->getObjectHitPos(terrain, muzzle.x, muzzle.y, muzzle.z,
+            end.x, end.y, end.z, end.x, end.y, end.z, 0.0f);
+        me->GetMap()->getObjectHitPos(me->GetPhaseShift(), muzzle.x, muzzle.y, muzzle.z,
+            end.x, end.y, end.z, end.x, end.y, end.z, 0.0f);
+
+        // A direct hit on a soldier or cannon can precede the deck impact.
+        range = (end - muzzle).length();
+        for (ObjectGuid const& guid : _targets)
+            if (Creature* actor = ObjectAccessor::GetCreature(*me, guid))
+            {
+                G3D::Vector3 offset = G3D::Vector3(actor->GetPositionX(), actor->GetPositionY(), actor->GetPositionZ() + 1.0f) - muzzle;
+                float along = aim.dot(offset);
+                if (along > 0.0f && along < range && (offset - aim * along).squaredLength() < 2.25f)
+                    range = along;
+            }
+
+        end = muzzle + aim * range;
+        me->CastSpell(end.x, end.y, end.z, SPELL_SHREDDER_ROUND, true, nullptr, effect);
     }
 
     void Strike(Player* player, WorldLocation const& impact)
@@ -368,11 +463,22 @@ struct npc_jade_gunner : public ScriptedAI
             me->GetExactDist(&impact) > 210.0f)
             return;
 
-        float radius = horde ? 15.0f : 10.0f;
+        float radius = horde ? sSpellMgr->AssertSpellInfo(SPELL_SHREDDER_ROUND)->GetEffect(EFFECT_0)->CalcRadius() : 10.0f;
+        // A rocket touching any powder keg ignites the rest of that pile.
+        Position blast = impact;
+        if (_run == Run::Reaper || _run == Run::Scar)
+            for (ObjectGuid const& guid : _targets)
+                if (Creature* keg = ObjectAccessor::GetCreature(*me, guid))
+                    if (keg->GetExactDist(&impact) <= radius)
+                    {
+                        blast = keg->GetPosition();
+                        break;
+                    }
+
         for (auto itr = _targets.begin(); itr != _targets.end();)
         {
             Creature* target = ObjectAccessor::GetCreature(*me, *itr);
-            if (!target || target->GetExactDist(&impact) > radius)
+            if (!target || target->GetExactDist(&blast) > radius)
             {
                 ++itr;
                 continue;
@@ -385,7 +491,7 @@ struct npc_jade_gunner : public ScriptedAI
             {
                 if (_targets.empty())
                 {
-                    target->CastSpell(target, SPELL_SHIP_EXPLOSION, true);
+                    ExplodeShip(player, entry == NPC_REAPER_EXPLOSIVES ? ReaperPowder : ScarPowder);
                     // Nearby pilots on this leg of the attack share the sinking.
                     uint32 credit = entry == NPC_REAPER_EXPLOSIVES ? CREDIT_REAPER : CREDIT_SCAR;
                     player->KilledMonsterCredit(credit);
@@ -402,6 +508,25 @@ struct npc_jade_gunner : public ScriptedAI
                 player->KilledMonster(target->GetCreatureTemplate(), target->GetGUID());
 
             target->DespawnOrUnsummon(500);
+        }
+    }
+
+    void ExplodeShip(Player* player, Position const* powder)
+    {
+        // Run the explosions down the deck without changing the hull under
+        // another player's flight. The Reaper is part of the terrain.
+        constexpr uint32 explosions[] = { SPELL_SHIP_EXPLOSION, SPELL_SHIP_EXPLOSION_2, SPELL_SHIP_EXPLOSION_3, SPELL_SHIP_EXPLOSION_4 };
+        for (uint32 i = 0; i < std::size(explosions); ++i)
+        {
+            float t = float(i) / (std::size(explosions) - 1);
+            Position point(powder[0].GetPositionX() * (1.0f - t) + powder[3].GetPositionX() * t,
+                powder[0].GetPositionY() * (1.0f - t) + powder[3].GetPositionY() * t,
+                powder[0].GetPositionZ() * (1.0f - t) + powder[3].GetPositionZ() * t);
+            if (Creature* flare = Actor(player, WORLD_TRIGGER, point, 4500))
+                Perform(player, flare, 100 + 400 * i, [spell = explosions[i]](Player*, Creature* trigger)
+                {
+                    trigger->CastSpell(trigger, spell, true);
+                });
         }
     }
 
@@ -453,22 +578,67 @@ struct npc_jade_gunner : public ScriptedAI
         else if (aircraft->movespline->Finalized())
         {
             if (_run == Run::Base)
-                aircraft->GetMotionMaster()->MoveSmoothPath(1, Patrol, std::size(Patrol), false, true);
+                aircraft->GetMotionMaster()->MoveSmoothPath(1, Patrol + 1, std::size(Patrol) - 1, false, true);
             else if (_run == Run::Return)
                 player->ExitVehicle();
         }
     }
 
 private:
+    Position _deck = SkyfireDeck;
     std::vector<ObjectGuid> _targets;
     TaskScheduler _scheduler;
     Run _run = Run::Base;
     uint32 _check = 1500;
 };
 
+// 130163 - Full Autofire uses aura 48 with a 150 ms period in 7.3.5.
+class spell_jade_full_autofire : public AuraScript
+{
+    PrepareAuraScript(spell_jade_full_autofire);
+
+    bool Validate(SpellInfo const* info) override
+    {
+        return ValidateSpellInfo({ SPELL_SHREDDER_ROUND }) && info->GetEffect(EFFECT_0)->TriggerSpell == SPELL_SHREDDER_ROUND;
+    }
+
+    void CalculatePeriod(AuraEffect const* /*effect*/, bool& periodic, int32& /*period*/)
+    {
+        periodic = true;
+    }
+
+    void HandleTick(AuraEffect const* effect)
+    {
+        if (Creature* gun = GetTarget()->ToCreature())
+            if (auto* ai = CAST_AI(npc_jade_gunner, gun->AI()))
+                ai->FireRound(effect);
+    }
+
+    void Register() override
+    {
+        DoEffectCalcPeriodic += AuraEffectCalcPeriodicFn(spell_jade_full_autofire::CalculatePeriod, EFFECT_0, SPELL_AURA_48);
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_jade_full_autofire::HandleTick, EFFECT_0, SPELL_AURA_48);
+    }
+};
+
 class spell_jade_bombardment : public SpellScript
 {
     PrepareSpellScript(spell_jade_bombardment);
+
+    void LaunchRocket(SpellEffIndex /*index*/)
+    {
+        // The projectile visual is on the triggered spell (130721), whose
+        // unconditional kill credits are replaced by the hit test below.
+        if (WorldLocation const* dest = GetHitDest())
+            GetCaster()->SendPlaySpellVisual(*dest, GetCaster()->GetAngle(dest), 27973, 0, 0, GetSpellInfo()->Speed);
+    }
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        // Never apply the round's generic area damage to bystanders. Only
+        // this gunner's personal battlefield participates in the hit.
+        targets.clear();
+    }
 
     void HandleMissile(SpellEffIndex index)
     {
@@ -487,7 +657,16 @@ class spell_jade_bombardment : public SpellScript
 
     void Register() override
     {
-        OnEffectHit += SpellEffectFn(spell_jade_bombardment::HandleMissile, EFFECT_0, SPELL_EFFECT_TRIGGER_MISSILE);
+        if (m_scriptSpellId == SPELL_SHREDDER_ROUND)
+        {
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_jade_bombardment::FilterTargets, EFFECT_0, TARGET_UNIT_DEST_AREA_ENTRY);
+            OnEffectHit += SpellEffectFn(spell_jade_bombardment::HandleMissile, EFFECT_0, SPELL_EFFECT_SCHOOL_DAMAGE);
+        }
+        else
+        {
+            OnEffectLaunch += SpellEffectFn(spell_jade_bombardment::LaunchRocket, EFFECT_0, SPELL_EFFECT_TRIGGER_MISSILE);
+            OnEffectHit += SpellEffectFn(spell_jade_bombardment::HandleMissile, EFFECT_0, SPELL_EFFECT_TRIGGER_MISSILE);
+        }
     }
 };
 
@@ -561,6 +740,7 @@ struct npc_jade_descent : public ScriptedAI
         {
             Position const path[] =
             {
+                me->GetPosition(), { -667.0f, -1510.0f, 135.0f },
                 { -664.0f, -1518.0f, 119.0f }, { -631.5f, -1556.5f, 77.0f },
                 { -581.2f, -1577.0f, 38.0f }, { -567.4f, -1593.0f, 14.5f }
             };
@@ -573,7 +753,12 @@ struct npc_jade_descent : public ScriptedAI
                 { 3133.95f, -749.47f, 229.6f }, { 3156.28f, -742.87f, 228.0f }, { 3168.55f, -738.02f, 230.5f }
             };
             Position const& exit = exits[me->GetPositionX() < 3145.0f ? 0 : me->GetPositionX() < 3160.0f ? 1 : 2];
-            Position const path[] = { { exit.GetPositionX(), exit.GetPositionY(), 295.0f }, exit };
+            float x = exit.GetPositionX(), y = exit.GetPositionY();
+            Position const path[] =
+            {
+                me->GetPosition(), { x, y, me->GetPositionZ() + 0.8f }, { x, y, 295.0f },
+                { x, y, 278.0f }, { x, y, 253.0f }, exit
+            };
             me->GetMotionMaster()->MoveSmoothPath(1, path, std::size(path), false, true);
         }
     }
@@ -637,9 +822,18 @@ public:
 
 void AddSC_jade_forest_air_battle()
 {
+    // The 7.3.5 extractor can omit the Stygian Scar from the gameobject
+    // index even though the same WMO is present in the terrain vmaps.
+    if (GameObjectDisplayInfoEntry const* display = sGameObjectDisplayInfoStore.LookupEntry(9563))
+        if (display->FileDataID == 314827)
+            RegisterGameObjectWmoFallback(sWorld->GetDataPath(), display->ID, "Orc_Ship_01.wmo",
+                { display->GeoBoxMin.X, display->GeoBoxMin.Y, display->GeoBoxMin.Z },
+                { display->GeoBoxMax.X, display->GeoBoxMax.Y, display->GeoBoxMax.Z });
+
     new player_jade_air_battle();
     RegisterCreatureAI(npc_jade_board_gun);
     RegisterCreatureAI(npc_jade_gunner);
+    RegisterAuraScript(spell_jade_full_autofire);
     RegisterSpellScript(spell_jade_bombardment);
     new go_jade_disembark();
     RegisterCreatureAI(npc_jade_descent);
