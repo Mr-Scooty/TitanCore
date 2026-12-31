@@ -175,8 +175,17 @@ struct npc_broken_shore_krosus : public ScriptedAI
 
     void JustSummoned(Creature* summon) override
     {
+        // The missiles may still be in flight when Krosus switches
+        // banks or dies. Send each elemental to the army where it landed.
+        if (!me->IsAlive())
+        {
+            summon->DespawnOrUnsummon();
+            return;
+        }
+
         _summons.Summon(summon);
-        if (Creature* leader = me->GetInstanceScript()->GetCreature(_quarter % 2 ? NPC_VARIAN : NPC_SYLVANAS))
+        bool alliance = summon->GetExactDist2d(AllianceCamp) < summon->GetExactDist2d(HordeCamp);
+        if (Creature* leader = me->GetInstanceScript()->GetCreature(alliance ? NPC_VARIAN : NPC_SYLVANAS))
             summon->AI()->AttackStart(leader);
     }
 
