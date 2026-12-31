@@ -122,6 +122,19 @@ public:
     }
 };
 
+class player_jade_doonamite : public PlayerScript
+{
+public:
+    player_jade_doonamite() : PlayerScript("player_jade_doonamite") { }
+
+    void OnLogin(Player* player, bool /*firstLogin*/) override
+    {
+        // A restored station phase would hide Rivett after the vehicle is gone.
+        if (!player->GetVehicle() && (player->HasAura(SPELL_STATION) || player->HasAura(SPELL_READY)))
+            Dismount(player);
+    }
+};
+
 class npc_jade_rivett_defense : public CreatureScript
 {
 public:
@@ -605,6 +618,7 @@ class spell_jade_methane_cloud : public AuraScript
 void AddSC_jade_forest_doonamite()
 {
     new quest_jade_doonamite();
+    new player_jade_doonamite();
     new npc_jade_rivett_defense();
     RegisterAuraScript(spell_jade_skat_shooting);
     RegisterCreatureAI(npc_jade_outhouse);

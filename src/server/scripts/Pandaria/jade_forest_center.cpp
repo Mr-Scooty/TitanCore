@@ -293,6 +293,24 @@ private:
     bool _finished = false;
 };
 
+// The seat, the instructor and their timers are temporary. The client
+// must not resume the power bar or the stun without the lesson.
+class player_jade_meditation : public PlayerScript
+{
+public:
+    player_jade_meditation() : PlayerScript("player_jade_meditation") { }
+
+    void OnLogin(Player* player, bool /*firstLogin*/) override
+    {
+        if (player->GetMapId() != 870 || player->GetVehicle())
+            return;
+
+        player->RemoveAurasDueToSpell(SPELL_MEDITATION);
+        player->RemoveAurasDueToSpell(SPELL_MIST);
+        player->RemoveAurasDueToSpell(SPELL_DOZE);
+    }
+};
+
 class scene_jade_anduin_vision : public SceneScript
 {
 public:
@@ -307,5 +325,6 @@ void AddSC_jade_forest_center()
     new quest_jade_finding_center();
     new go_jade_potent_dream_brew();
     RegisterCreatureAI(npc_jade_meditation);
+    new player_jade_meditation();
     new scene_jade_anduin_vision();
 }
