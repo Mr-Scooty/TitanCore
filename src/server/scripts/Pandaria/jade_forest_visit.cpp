@@ -20,6 +20,7 @@
 #include "GameObject.h"
 #include "MotionMaster.h"
 #include "PassiveAI.h"
+#include "PhasingHandler.h"
 #include "SceneMgr.h"
 #include "ScriptedGossip.h"
 #include "SpellAuraEffects.h"
@@ -104,10 +105,15 @@ namespace
         if (!player || !player->IsAlive() || !player->HasAura(SPELL_VISIT))
             return;
 
-        uint32 stage = Errand(player);
-        if (!Needs(player, QUEST_VISIT) && player->GetQuestStatus(QUEST_VISIT) != QUEST_STATUS_COMPLETE)
+        if (!Needs(player, QUEST_VISIT))
+        {
+            // A saved aura without its guide must not hide the pavilion on login.
+            if (!FindCompanion(player, NPC_PERSONAL_CHO))
+                player->RemoveAurasDueToSpell(SPELL_VISIT);
             return;
+        }
 
+        uint32 stage = Errand(player);
         player->CastSpell(player, stage ? SPELL_SHAPED_TREE : SPELL_ORIGINAL_TREE, true);
         if (stage < 2)
             player->CastSpell(player, SPELL_ORIGINAL_ART, true);
@@ -120,6 +126,7 @@ namespace
         Position start = stage ? Garden[std::min(stage, 2u)] : Position(-602.15f, -2294.62f, 21.72f, 5.16f);
         if (TempSummon* cho = player->SummonCreature(NPC_PERSONAL_CHO, start, TEMPSUMMON_MANUAL_DESPAWN, 0, 0, true))
         {
+            cho->setActive(true);
             cho->SetReactState(REACT_PASSIVE);
             cho->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
             if (stage < 3)
@@ -128,7 +135,11 @@ namespace
             {
                 Line(player, cho, 62625, 500);
                 WalkTo(cho, 0);
-                Line(player, cho, 62628, 8200);
+                // The client substitutes the actor's name in this emote.
+                Perform(player, cho, 8200, [](Player* visitor, Creature* guide)
+                {
+                    Talk(visitor, guide, 62628, CHAT_MSG_MONSTER_EMOTE);
+                });
             }
         }
     }
@@ -210,6 +221,7 @@ class spell_jade_cho_visit : public AuraScript
                 player->RemoveAurasDueToSpell(spell);
             for (Painting const& painting : Choices)
                 player->RemoveAurasDueToSpell(painting.Detection);
+            After(player, 100, [](Player* visitor) { PhasingHandler::OnConditionChange(visitor); });
         }
     }
 
@@ -362,7 +374,18 @@ struct npc_jade_personal_cho : public PassiveAI
         if (TempSummon* summon = me->ToTempSummon())
         {
             Unit* owner = summon->GetSummoner();
-            if (!owner || !owner->HasAura(SPELL_VISIT) || !me->IsWithinDistInMap(owner, 120.0f))
+            Player* visitor = owner ? owner->ToPlayer() : nullptr;
+            if (!visitor || !visitor->HasAura(SPELL_VISIT))
+            {
+                summon->UnSummon();
+                return;
+            }
+
+            // The guide can finish the visit and offer the ingredients here.
+            // A visitor following the quest marker can also do both at the table.
+            if (!Needs(visitor, QUEST_VISIT) && !me->IsWithinDistInMap(visitor, 20.0f))
+                visitor->RemoveAurasDueToSpell(SPELL_VISIT);
+            else if (!me->IsWithinDistInMap(visitor, 120.0f))
                 summon->UnSummon();
         }
     }
@@ -397,8 +420,13 @@ public:
             player->RemoveAurasDueToSpell(SPELL_DREAM);
         }
 
-        if (quest->GetQuestId() == QUEST_VISIT && status == QUEST_STATUS_INCOMPLETE)
-            After(player, 400, Invite);
+        if (quest->GetQuestId() == QUEST_VISIT)
+        {
+            if (status == QUEST_STATUS_INCOMPLETE)
+                After(player, 400, Invite);
+            else if (status == QUEST_STATUS_NONE)
+                player->RemoveAurasDueToSpell(SPELL_VISIT);
+        }
     }
 };
 
