@@ -45,9 +45,12 @@ namespace
     enum Creatures
     {
         NPC_WAGON                = 66339,
+        NPC_GARROSHAR_GRUNT      = 66282,
         NPC_DOCK_FIRST           = 66383,
         NPC_DOCK_SECOND          = 66384,
         NPC_GATRUL               = 66396,
+        NPC_GATRUL_FLEEING       = 66406,
+        NPC_RELL_RUNNING         = 66407,
         NPC_RELL                 = 54617,
         NPC_TARAN_ZHU            = 66583,
         NPC_SUNKE_KHANG          = 65910,
@@ -68,11 +71,57 @@ namespace
     {
         SPELL_WAGON_EXPLOSION    = 130445,
         SPELL_EXPLOSION          = 130423,
+        SPELL_WOOD_EXPLOSION     = 130548,
+        SPELL_DEMONIC_CIRCLE     = 130624,
+        SPELL_GATRUL_TELEPORT    = 130625,
+        DISPLAY_ONYX_SERPENT     = 41990,
         SCENE_CRASH              = 96,
         PACKAGE_NAVAL_FINALE     = 241,
         PACKAGE_CRASH            = 251,
         PACKAGE_CONSEQUENCES     = 254
     };
+
+    void BreachDock(Player* player, uint32 barricade)
+    {
+        Position const position = barricade == NPC_DOCK_FIRST
+            ? Position(-775.0f, -1753.9f, 10.96f, 1.4f) : Position(-826.0f, -1762.0f, 8.34f, 0.0f);
+        if (TempSummon* grunt = player->SummonCreature(NPC_GARROSHAR_GRUNT, position, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 90000, 0, true))
+        {
+            grunt->SetReactState(REACT_DEFENSIVE);
+            grunt->AI()->AttackStart(player);
+        }
+    }
+
+    void ConfrontGatrul(Player* player, Creature* warlock)
+    {
+        if (FindCompanion(player, NPC_RELL_RUNNING))
+            return;
+
+        Creature* rell = Actor(player, NPC_RELL_RUNNING, { -831.0f, -1772.0f, 7.63f, 4.7f }, 6000);
+        if (!rell)
+            return;
+
+        JadeForest::Talk(player, warlock, 67592);
+        rell->SetWalk(false);
+        rell->GetMotionMaster()->MovePoint(1, -829.82f, -1793.19f, 5.23f, false);
+        Perform(player, rell, 3200, [position = warlock->GetPosition()](Player* owner, Creature* scout)
+        {
+            scout->DespawnOrUnsummon(100);
+            if (!owner->IsAlive() || !owner->IsWithinDistInMap(scout, 40.0f) || !Needs(owner, QUEST_RIGHT_TOOL) ||
+                !owner->GetReqKillOrCastCurrentCount(QUEST_RIGHT_TOOL, NPC_DOCK_SECOND))
+                return;
+
+            // Credit exchanges the shared Ga'trul for Rell. Only the player
+            // confronting him should see the demonic circle teleport.
+            owner->KilledMonsterCredit(NPC_GATRUL);
+            if (Creature* escaping = Actor(owner, NPC_GATRUL_FLEEING, position, 950))
+            {
+                escaping->CastSpell(escaping, SPELL_DEMONIC_CIRCLE, true);
+                escaping->CastSpell(escaping, SPELL_GATRUL_TELEPORT, true);
+            }
+            Line(owner, owner->FindNearestCreature(NPC_RELL, 30.0f), 67593, 1050);
+        });
+    }
 
     // The client scene has Nazgrim and the attack flight, but no Doren.
     // Keep the jump and the pilot personal so other parties can start their own escape.
@@ -204,8 +253,14 @@ class spell_jade_signal_flare : public SpellScript
         bool supplies = entry == NPC_WAGON || entry == NPC_MUNITIONS;
         if (supplies && target->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE))
             return;
+        if (!supplies && player->GetReqKillOrCastCurrentCount(quest, entry))
+            return;
 
-        target->CastSpell(target, entry == NPC_WAGON ? SPELL_WAGON_EXPLOSION : SPELL_EXPLOSION, true);
+        if (quest == QUEST_RIGHT_TOOL)
+            target->CastSpell(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), SPELL_WOOD_EXPLOSION, true);
+        else
+            target->CastSpell(target, entry == NPC_WAGON ? SPELL_WAGON_EXPLOSION : SPELL_EXPLOSION, true);
+
         if (supplies)
         {
             target->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
@@ -215,6 +270,8 @@ class spell_jade_signal_flare : public SpellScript
         player->KilledMonsterCredit(entry, target->GetGUID());
         if (!supplies)
             PhasingHandler::OnConditionChange(player);
+        if (quest == QUEST_RIGHT_TOOL)
+            BreachDock(player, entry);
     }
 
     void Register() override
@@ -237,11 +294,7 @@ struct npc_jade_beachhead : public ScriptedAI
         {
             case NPC_GATRUL:
                 if (Needs(player, QUEST_RIGHT_TOOL) && player->GetReqKillOrCastCurrentCount(QUEST_RIGHT_TOOL, NPC_DOCK_SECOND))
-                {
-                    JadeForest::Talk(player, me, 67592);
-                    player->KilledMonsterCredit(NPC_GATRUL);
-                    Line(player, me->FindNearestCreature(NPC_RELL, 20.0f), 67593, 3500);
-                }
+                    ConfrontGatrul(player, me);
                 break;
             case NPC_DOREN:
                 if (Needs(player, QUEST_FINAL_BLOW) && player->GetReqKillOrCastCurrentCount(QUEST_FINAL_BLOW, NPC_HOLD_THIRD) &&
@@ -302,22 +355,36 @@ public:
                 if (!rell || !player->GetQuestRewardStatus(QUEST_RIGHT_TOOL))
                     return;
 
-                if (TempSummon* zhu = player->SummonCreature(NPC_TARAN_ZHU, { -834.06f, -1772.82f, 7.58f, 4.78f },
-                    TEMPSUMMON_TIMED_DESPAWN, 42000, 0, true))
+                // Continue from the client scene's final position on the pier.
+                if (Creature* zhu = Actor(player, NPC_TARAN_ZHU, { -835.39f, -1790.02f, 5.64f, 5.76f }, 51000))
                 {
-                    zhu->GetMotionMaster()->MovePoint(1, -832.0f, -1789.1f, 5.9f, false);
+                    zhu->SetFacingToObject(rell);
                     Line(player, rell, 67741, 1000);
                     Line(player, zhu, 67742, 7000);
                     Line(player, rell, 67743, 17000);
                     Line(player, zhu, 67744, 22000);
-                    After(player, 36000, [guid = zhu->GetGUID()](Player* observer)
+                    Perform(player, zhu, 36000, [](Player*, Creature* monk)
                     {
-                        if (Creature* actor = ObjectAccessor::GetCreature(*observer, guid))
+                        Position const pier[] =
                         {
-                            actor->SetCanFly(true);
-                            actor->SetDisableGravity(true);
-                            actor->GetMotionMaster()->MovePoint(2, -740.0f, -1800.0f, 55.0f, false);
-                        }
+                            monk->GetPosition(), { -832.5f, -1783.6f, 6.32f }, { -832.2f, -1771.9f, 7.65f },
+                            { -829.04f, -1759.38f, 8.61f }
+                        };
+                        monk->GetMotionMaster()->MoveSmoothPath(1, pier, std::size(pier));
+                    });
+                    Perform(player, zhu, 41000, [](Player*, Creature* monk)
+                    {
+                        monk->Mount(DISPLAY_ONYX_SERPENT);
+                        monk->SetCanFly(true);
+                        monk->SetDisableGravity(true);
+                        monk->SetSpeedRate(MOVE_FLIGHT, 3.0f);
+                        monk->SetSpeedRate(MOVE_RUN, 3.0f);
+                        Position const path[] =
+                        {
+                            monk->GetPosition(), { -833.0f, -1730.0f, 23.0f }, { -793.0f, -1701.0f, 54.0f },
+                            { -705.0f, -1685.0f, 96.0f }
+                        };
+                        monk->GetMotionMaster()->MoveSmoothPath(2, path, std::size(path), false, true);
                     });
                 }
                 break;

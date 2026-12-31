@@ -302,6 +302,9 @@ WHERE id = 6491 AND map = 870 AND FIND_IN_SET('0', spawnDifficulties)
     AND guid IN (456312,456313,456323,456324,456328,456330,456339,456342,456346,456348,456351,456356,456357,456359,456361,456386)
 HAVING COUNT(*) <> 16;
 
+SELECT 'Missing Ga''trul demonic circle' AS problem, 215394 AS entry
+WHERE NOT EXISTS (SELECT 1 FROM gameobject WHERE guid = 305160 AND id = 215394 AND map = 870 AND PhaseID = 826);
+
 -- The gunner approaches the two powder piles on the east side of the ship.
 SELECT 'Stygian Scar missing or misaligned' AS problem, 215562 AS entry
 WHERE NOT EXISTS (
