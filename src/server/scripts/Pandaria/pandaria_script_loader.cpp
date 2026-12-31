@@ -17,6 +17,7 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_acid();
 void AddSC_jade_forest_falls();
 void AddSC_jade_forest_dawn();
 void AddSC_jade_forest_decision();
@@ -49,6 +50,7 @@ void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_acid();
     AddSC_jade_forest_falls();
     AddSC_jade_forest_dawn();
     AddSC_jade_forest_decision();
