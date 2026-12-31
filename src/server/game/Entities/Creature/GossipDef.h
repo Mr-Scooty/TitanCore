@@ -246,11 +246,13 @@ class InteractionData
             SourceGuid.Clear();
             TrainerId = 0;
             PlayerChoiceId = 0;
+            PlayerChoiceResponseId = 0;
         }
 
         ObjectGuid SourceGuid;
         uint32 TrainerId;
         uint32 PlayerChoiceId;
+        uint32 PlayerChoiceResponseId;
 };
 
 class TC_GAME_API PlayerMenu

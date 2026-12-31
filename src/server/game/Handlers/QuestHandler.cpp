@@ -741,6 +741,11 @@ void WorldSession::HandleRequestWorldQuestUpdate(WorldPackets::Quest::RequestWor
     SendPacket(response.Write());
 }
 
+void WorldSession::HandleAdventureJournalOpenQuest(WorldPackets::Quest::AdventureJournalOpenQuest& packet)
+{
+    sScriptMgr->OnAdventureJournalOpenQuest(GetPlayer(), packet.AdventureJournalID);
+}
+
 void WorldSession::HandlePlayerChoiceResponse(WorldPackets::Quest::ChoiceResponse& choiceResponse)
 {
     if (_player->PlayerTalkClass->GetInteractionData().PlayerChoiceId != uint32(choiceResponse.ChoiceID))
@@ -762,7 +767,12 @@ void WorldSession::HandlePlayerChoiceResponse(WorldPackets::Quest::ChoiceRespons
         return;
     }
 
+    // Quest reward spells cast synchronously by the script can have one
+    // quest-start effect per response. Only expose the validated selection.
+    InteractionData& interaction = _player->PlayerTalkClass->GetInteractionData();
+    interaction.PlayerChoiceResponseId = choiceResponse.ResponseID;
     sScriptMgr->OnPlayerChoiceResponse(GetPlayer(), choiceResponse.ChoiceID, choiceResponse.ResponseID);
+    interaction.PlayerChoiceResponseId = 0;
 
     if (playerChoiceResponse->Reward)
     {

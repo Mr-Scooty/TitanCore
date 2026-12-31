@@ -2309,6 +2309,11 @@ void ScriptMgr::OnMovieComplete(Player* player, uint32 movieId)
     FOREACH_SCRIPT(PlayerScript)->OnMovieComplete(player, movieId);
 }
 
+void ScriptMgr::OnAdventureJournalOpenQuest(Player* player, uint32 journalId)
+{
+    FOREACH_SCRIPT(PlayerScript)->OnAdventureJournalOpenQuest(player, journalId);
+}
+
 void ScriptMgr::OnPlayerChoiceResponse(Player* player, uint32 choiceId, uint32 responseId)
 {
     FOREACH_SCRIPT(PlayerScript)->OnPlayerChoiceResponse(player, choiceId, responseId);

@@ -686,6 +686,16 @@ namespace WorldPackets
             bool HideWarboardHeader = false;
         };
 
+        class AdventureJournalOpenQuest final : public ClientPacket
+        {
+        public:
+            explicit AdventureJournalOpenQuest(WorldPacket&& packet) : ClientPacket(CMSG_ADVENTURE_JOURNAL_OPEN_QUEST, std::move(packet)) { }
+
+            void Read() override;
+
+            uint32 AdventureJournalID = 0;
+        };
+
         class ChoiceResponse final : public ClientPacket
         {
         public:

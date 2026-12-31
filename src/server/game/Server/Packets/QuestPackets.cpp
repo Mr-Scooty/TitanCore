@@ -679,6 +679,11 @@ WorldPacket const* WorldPackets::Quest::DisplayPlayerChoice::Write()
     return &_worldPacket;
 }
 
+void WorldPackets::Quest::AdventureJournalOpenQuest::Read()
+{
+    _worldPacket >> AdventureJournalID;
+}
+
 void WorldPackets::Quest::ChoiceResponse::Read()
 {
     _worldPacket >> ChoiceID;

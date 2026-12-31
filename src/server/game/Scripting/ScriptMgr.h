@@ -761,7 +761,10 @@ class TC_GAME_API PlayerScript : public UnitScript
         // Called when a player completes a movie
         virtual void OnMovieComplete(Player* /*player*/, uint32 /*movieId*/) { }
 
-        // Called when a player choose a response from a PlayerChoice
+        // Called when a player opens a quest from an AdventureJournal.db2 entry.
+        virtual void OnAdventureJournalOpenQuest(Player* /*player*/, uint32 /*journalId*/) { }
+
+        // Called when a player chooses a response from a PlayerChoice
         virtual void OnPlayerChoiceResponse(Player* /*player*/, uint32 /*choiceId*/, uint32 /*responseId*/) { }
 };
 
@@ -1152,6 +1155,7 @@ class TC_GAME_API ScriptMgr
         void OnPlayerUpdateZone(Player* player, uint32 newZone, uint32 newArea);
         void OnQuestStatusChange(Player* player, uint32 questId);
         void OnMovieComplete(Player* player, uint32 movieId);
+        void OnAdventureJournalOpenQuest(Player* player, uint32 journalId);
         void OnPlayerChoiceResponse(Player* player, uint32 choiceId, uint32 responseId);
 
     public: /* AccountScript */
