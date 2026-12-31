@@ -17,6 +17,7 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_doonamite();
 void AddSC_jade_forest_rivett();
 void AddSC_jade_forest_overlook();
 void AddSC_jade_forest_riko();
@@ -62,6 +63,7 @@ void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_doonamite();
     AddSC_jade_forest_rivett();
     AddSC_jade_forest_overlook();
     AddSC_jade_forest_riko();

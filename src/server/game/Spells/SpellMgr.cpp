@@ -3593,8 +3593,8 @@ void SpellMgr::LoadSpellInfoCorrections()
         const_cast<SpellEffectInfo*>(spellInfo->GetEffect(EFFECT_0))->TargetA = SpellImplicitTargetInfo(TARGET_DEST_CASTER);
     });
 
-    // The gong and balloon select nearby objects.
-    ApplySpellFix({ 104012, 105002 }, [](SpellInfo* spellInfo)
+    // The gong, balloon and Grookin Dookers select nearby targets by entry.
+    ApplySpellFix({ 104012, 105002, 106306 }, [](SpellInfo* spellInfo)
     {
         spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(7); // 10 yards
     });
