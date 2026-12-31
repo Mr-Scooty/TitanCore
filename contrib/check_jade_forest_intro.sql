@@ -205,6 +205,19 @@ FROM layers l LEFT JOIN conditions c
  AND c.ConditionTypeOrReference = 47 AND c.ConditionValue1 = 31769 AND c.ConditionValue2 = 66 AND c.NegativeCondition = 1
 WHERE c.SourceEntry IS NULL;
 
+-- Thunder Hold uses base terrain after the crash. Terrain 972 lies well to the south.
+SELECT 'Incorrect Thunder Hold terrain' AS problem, 'creature' AS object_type, guid
+FROM creature
+WHERE map = 870 AND (guid BETWEEN 465393 AND 465500 OR guid BETWEEN 468100 AND 468106) AND terrainSwapMap <> -1
+UNION ALL
+SELECT 'Incorrect Thunder Hold terrain', 'gameobject', guid
+FROM gameobject
+WHERE map = 870 AND guid BETWEEN 304121 AND 304125 AND terrainSwapMap <> -1
+UNION ALL
+SELECT 'Incorrect Thunder Hold terrain', 'condition', SourceEntry
+FROM conditions
+WHERE SourceTypeOrReferenceId = 25 AND SourceEntry = 972 AND ConditionTypeOrReference = 47 AND ConditionValue1 = 31765;
+
 -- Static NPCs must give way to the client actors at both beachheads.
 WITH roof (phase_id, gates) AS
 (
