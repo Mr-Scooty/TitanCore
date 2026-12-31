@@ -17,6 +17,8 @@
 
 void AddSC_the_wandering_isle();
 void AddSC_pandaria_intro();
+void AddSC_jade_forest_gukgut();
+void AddSC_jade_forest_training();
 void AddSC_jade_forest_sniper();
 void AddSC_jade_forest_witch();
 void AddSC_jade_forest_serpent();
@@ -40,6 +42,8 @@ void AddPandariaScripts()
 {
     AddSC_the_wandering_isle();
     AddSC_pandaria_intro();
+    AddSC_jade_forest_gukgut();
+    AddSC_jade_forest_training();
     AddSC_jade_forest_sniper();
     AddSC_jade_forest_witch();
     AddSC_jade_forest_serpent();
