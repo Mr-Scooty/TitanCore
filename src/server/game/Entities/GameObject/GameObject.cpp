@@ -2039,24 +2039,14 @@ bool GameObject::IsInRange(float x, float y, float z, float radius) const
     if (!info)
         return IsWithinDist3d(x, y, z, radius);
 
-    float sinA = std::sin(GetOrientation());
-    float cosA = std::cos(GetOrientation());
-    float dx = x - GetPositionX();
-    float dy = y - GetPositionY();
-    float dz = z - GetPositionZ();
-    float dist = std::sqrt(dx*dx + dy*dy);
-    //! Check if the distance between the 2 objects is 0, can happen if both objects are on the same position.
-    //! The code below this check wont crash if dist is 0 because 0/0 in float operations is valid, and returns infinite
-    if (G3D::fuzzyEq(dist, 0.0f))
-        return true;
-
-    float sinB = dx / dist;
-    float cosB = dy / dist;
-    dx = dist * (cosA * cosB + sinA * sinB);
-    dy = dist * (cosA * sinB - sinA * cosB);
-    return dx < info->GeoBoxMax.X + radius && dx > info->GeoBoxMin.X - radius
-        && dy < info->GeoBoxMax.Y + radius && dy > info->GeoBoxMin.Y - radius
-        && dz < info->GeoBoxMax.Z + radius && dz > info->GeoBoxMin.Z - radius;
+    // Display bounds are in model space. Scale the box, keeping the
+    // interaction radius in world units even for large hanging objects.
+    Position offset;
+    GetPositionOffsetTo({ x, y, z }, offset);
+    float const scale = GetObjectScale();
+    return offset.GetPositionX() < info->GeoBoxMax.X * scale + radius && offset.GetPositionX() > info->GeoBoxMin.X * scale - radius
+        && offset.GetPositionY() < info->GeoBoxMax.Y * scale + radius && offset.GetPositionY() > info->GeoBoxMin.Y * scale - radius
+        && offset.GetPositionZ() < info->GeoBoxMax.Z * scale + radius && offset.GetPositionZ() > info->GeoBoxMin.Z * scale - radius;
 }
 
 void GameObject::EventInform(uint32 eventId, WorldObject* invoker /*= nullptr*/)
