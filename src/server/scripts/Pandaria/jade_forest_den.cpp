@@ -120,18 +120,36 @@ struct npc_jade_anduin_follower : public PassiveAI
     void IsSummonedBy(Unit* player) override
     {
         me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        me->setActive(true);
         me->GetMotionMaster()->MoveFollow(player, 2.0f, 2.3f);
     }
 
-    void UpdateAI(uint32 /*diff*/) override
+    void UpdateAI(uint32 diff) override
     {
         if (TempSummon* prince = me->ToTempSummon())
         {
             Unit* owner = prince->GetSummoner();
             if (!owner || !owner->IsAlive() || !owner->HasAura(SPELL_SUMMON_ANDUIN))
+            {
                 prince->UnSummon();
+                return;
+            }
+
+            // A follow point can land on the far side of a cave wall. Give
+            // Anduin time to round the bend before bringing him to the player.
+            if (me->GetExactDist(owner) <= 12.0f || owner->IsFalling())
+                _behind = 0;
+            else if ((_behind += diff) >= 4500 || me->GetExactDist(owner) > 40.0f)
+            {
+                _behind = 0;
+                me->NearTeleportTo(owner->GetFirstCollisionPosition(2.0f, 2.3f));
+                me->GetMotionMaster()->MoveFollow(owner, 2.0f, 2.3f);
+            }
         }
     }
+
+private:
+    uint32 _behind = 0;
 };
 
 class go_jade_sacred_waters : public GameObjectScript
