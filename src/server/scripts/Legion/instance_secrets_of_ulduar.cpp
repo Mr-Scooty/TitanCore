@@ -208,8 +208,10 @@ namespace
     Position const ToTheDoor[] =
     {
         { 1694.0f, -135.0f, 427.31f },
-        { 1687.7f, -141.9f, 427.30f },
-        { 1681.0f, -152.0f, 427.30f },
+        { 1686.0f, -141.9f, 427.30f },
+        { 1682.0f, -151.0f, 427.30f },
+        { 1680.0f, -156.5f, 427.30f },
+        { 1673.0f, -160.5f, 427.30f },
         { 1660.0f, -163.0f, 427.30f },
         { 1643.0f, -168.0f, 427.30f },
         { 1632.0f, -177.0f, 427.30f }
@@ -443,7 +445,8 @@ public:
                             if (GameObject* sigil = GetGameObject(door))
                                 sigil->SetGoState(GO_STATE_ACTIVE);
                         Credit(CRITERIA_DOOR_OPENED, player);
-                        _events.ScheduleEvent(EVENT_DESCEND, 2300);
+                        // Both halves use display 8680. ANIM_OPEN takes 12 seconds.
+                        _events.ScheduleEvent(EVENT_DESCEND, 12000);
                     }
         }
 
