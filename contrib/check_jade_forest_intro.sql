@@ -264,7 +264,7 @@ WITH vehicles (entry, vehicle_id, script) AS
     UNION ALL SELECT 56183, 1839, 'npc_jade_engorged_crocolisk'
     UNION ALL SELECT 56268, 1851, 'npc_jade_meditation'
     UNION ALL SELECT 56521, 1895, 'npc_jade_outhouse'
-    UNION ALL SELECT 56570, 1897, 'npc_jade_skat_shooting'
+    UNION ALL SELECT 56570, 1878, 'npc_jade_skat_shooting'
     UNION ALL SELECT 65843, 2445, 'npc_jade_strongarm_gyrocopter'
     UNION ALL SELECT 65882, 2449, 'npc_jade_strongarm_mechanic'
     UNION ALL SELECT 66183, 2455, 'npc_jade_gunner'
@@ -515,3 +515,14 @@ LEFT JOIN gossip_menu_option o ON o.MenuId = t.gossip_menu_id AND o.OptionIndex 
 LEFT JOIN gossip_menu_option_trainer g ON g.MenuId = o.MenuId AND g.OptionIndex = o.OptionIndex AND g.TrainerId = r.Id
 WHERE COALESCE(t.npcflag & 16, 0) = 0 OR g.TrainerId IS NULL
    OR NOT EXISTS (SELECT 1 FROM trainer_spell WHERE TrainerId = p.trainer_id);
+
+-- The closed outhouse hides a goblin placed at its centre. Check the idle station
+-- as well as the spell that moves the player to the other side of the table.
+SELECT 'Unreachable or missing Doonamite station' AS problem, s.ID
+FROM (SELECT 106321 AS ID) s
+LEFT JOIN creature c ON c.guid = 468070 AND c.id = 56525 AND c.map = 870 AND c.PhaseId = 965
+LEFT JOIN gameobject g ON g.guid = 305150 AND g.id = 209906 AND g.map = 870 AND g.PhaseId = 965
+LEFT JOIN spell_target_position p ON p.ID = s.ID AND p.EffectIndex = 0 AND p.MapID = 870
+WHERE c.guid IS NULL OR g.guid IS NULL OR p.ID IS NULL
+   OR POW(c.position_x - g.position_x, 2) + POW(c.position_y - g.position_y, 2) < 4
+   OR POW(c.position_x - p.PositionX, 2) + POW(c.position_y - p.PositionY, 2) + POW(c.position_z - p.PositionZ, 2) > 64;
