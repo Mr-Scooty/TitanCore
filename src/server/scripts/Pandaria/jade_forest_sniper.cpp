@@ -20,6 +20,7 @@
 #include "GameObject.h"
 #include "Map.h"
 #include "PassiveAI.h"
+#include "PhasingHandler.h"
 
 using namespace JadeForest;
 using namespace JadeReports;
@@ -503,8 +504,53 @@ public:
     }
 };
 
+// Shokia's quest reward summons a personal Nazgrim (106409). Keep his
+// usual quest-giver out of sight for the duration of the interrogation.
+struct npc_jade_nazgrim_anduin : public PassiveAI
+{
+    explicit npc_jade_nazgrim_anduin(Creature* creature) : PassiveAI(creature) { }
+
+    void EnterEvadeMode(EvadeReason /*why*/) override { }
+
+    void IsSummonedBy(Unit* summoner) override
+    {
+        Player* listener = summoner->ToPlayer();
+        if (!listener)
+            return;
+
+        me->DespawnOrUnsummon(22500);
+        Perform(listener, me, 200, [](Player* player, Creature* nazgrim)
+        {
+            Creature* anduin = player->FindNearestCreature(56562, 30.0f);
+            Creature* general = player->FindNearestCreature(56339, 30.0f);
+            if (!anduin || !general)
+            {
+                nazgrim->DespawnOrUnsummon();
+                return;
+            }
+
+            Position post = general->GetPosition();
+            PhasingHandler::RemovePhase(player, 948, true);
+            After(player, 22400, [](Player* owner) { PhasingHandler::OnAreaChange(owner); });
+            nazgrim->NearTeleportTo(post);
+            nazgrim->SetWalk(true);
+            nazgrim->GetMotionMaster()->MovePoint(1, 1443.8f, -548.8f, 353.12f);
+            Line(player, nazgrim, 55377, 500);
+            Line(player, nazgrim, 55363, 3600);
+            Line(player, anduin, 55366, 7900);
+            Line(player, nazgrim, 55365, 11300);
+            Line(player, nazgrim, 55384, 16200);
+            Perform(player, nazgrim, 20200, [post](Player*, Creature* actor)
+            {
+                actor->GetMotionMaster()->MovePoint(2, post);
+            });
+        });
+    }
+};
+
 void AddSC_jade_forest_sniper()
 {
+    RegisterCreatureAI(npc_jade_nazgrim_anduin);
     RegisterCreatureAI(npc_jade_sniper_report);
     RegisterCreatureAI(npc_jade_sniper_target);
     new go_jade_sniper_rifle();
