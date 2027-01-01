@@ -15,7 +15,6 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-
 #include "DB2Stores.h"
 #include "GameObjectModel.h"
 #include "World.h"
@@ -32,25 +31,7 @@ namespace
     }
 }
 
-void AddSC_stormwind_harbor();
-void AddSC_recruiter_lee();
-void AddSC_broken_shore();
-void AddSC_broken_shore_combat();
-void AddSC_broken_shore_city();
-void AddSC_broken_shore_krosus();
-void AddSC_broken_shore_finale();
-void AddSC_instance_broken_shore();
-void AddSC_the_fallen_lion();
-void AddSC_demons_among_us();
-void AddSC_dalaran_karazhan();
-void AddSC_author_author();
-void AddSC_dalaran_siege();
-void AddSC_archivist_elysiana();
-void AddSC_calling_of_the_council();
-void AddSC_the_diamond_king();
-void AddSC_instance_secrets_of_ulduar();
-void AddSC_instance_quest_for_the_pillars();
-void AddSC_karazhan_library();
+void AddSC_zone_broken_shore();
 
 void AddBrokenIslesScripts()
 {
@@ -66,23 +47,5 @@ void AddBrokenIslesScripts()
     RegisterLegionModel(35175, 1120838, "Dalaran2.wmo");
     RegisterLegionModel(36419, 1444291, "File001609C3.xxx");
 
-    AddSC_stormwind_harbor();
-    AddSC_recruiter_lee();
-    AddSC_broken_shore();
-    AddSC_broken_shore_combat();
-    AddSC_broken_shore_city();
-    AddSC_broken_shore_krosus();
-    AddSC_broken_shore_finale();
-    AddSC_instance_broken_shore();
-    AddSC_the_fallen_lion();
-    AddSC_demons_among_us();
-    AddSC_dalaran_karazhan();
-    AddSC_author_author();
-    AddSC_dalaran_siege();
-    AddSC_archivist_elysiana();
-    AddSC_calling_of_the_council();
-    AddSC_the_diamond_king();
-    AddSC_instance_secrets_of_ulduar();
-    AddSC_instance_quest_for_the_pillars();
-    AddSC_karazhan_library();
+    AddSC_zone_broken_shore();
 }
